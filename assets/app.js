@@ -2674,7 +2674,7 @@
         renderUpdateBar();
         renderUpdate();
       }
-    }, 8000);
+    }, 12000);
   }
 
   function retryUpdate() {
@@ -3804,7 +3804,7 @@
     try { ctrl = new AbortController(); } catch (e) { ctrl = null; }
     var timer = setTimeout(function () {
       if (ctrl) { try { ctrl.abort(); } catch (e) {} }
-    }, 8000);
+    }, 12000);
     try {
       // 部署网关要求所有请求带 sharecode，不带会回 403 的拦截页
       fetch(withSharecode(FB_URL), {
@@ -3844,6 +3844,11 @@
     if (el) el.value = '';
     renderFeedback();
     renderMe();
+    var busy = $('#fb-send');
+    if (busy) {
+      busy.classList.add('disabled');
+      busy.textContent = '提交中…';
+    }
     postFeedback(rec);
   }
 

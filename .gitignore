@@ -25,3 +25,6 @@ build/
 
 # 用户留言（运行期数据，不进仓库）
 data/
+
+# 邮箱授权码，绝不进仓库
+mail.config.json

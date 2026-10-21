@@ -7,6 +7,7 @@ const https = require('https')
 const fs = require('fs')
 const path = require('path')
 const zlib = require('zlib')
+const { sendMail } = require('./mailer')
 
 const PORT = process.env.PORT || 3000
 const ROOT = __dirname
@@ -321,7 +322,64 @@ function handleLink(reqUrl, res) {
    不存 IP，只用来做内存里的限流。 */
 const FEEDBACK_DIR = path.join(ROOT, 'data')
 const FEEDBACK_FILE = path.join(FEEDBACK_DIR, 'feedback.jsonl')
+const MAIL_FILE = path.join(ROOT, 'mail.config.json')
+const MAIL_LOG = path.join(FEEDBACK_DIR, 'mail.log')
 const FB_HITS = new Map()
+let MAIL_LAST = { at: 0, ok: null, error: '' }
+
+/* 授权码不进仓库：优先读 mail.config.json，其次读环境变量 GUJI_MAIL（JSON 串） */
+function loadMailConfig() {
+  let c = null
+  try {
+    c = JSON.parse(fs.readFileSync(MAIL_FILE, 'utf8'))
+  } catch (e) {
+    c = null
+  }
+  if (!c && process.env.GUJI_MAIL) {
+    try { c = JSON.parse(process.env.GUJI_MAIL) } catch (e) { c = null }
+  }
+  if (!c || !c.user || !c.pass || !c.to) return null
+  return {
+    host: c.host || 'smtp.qq.com',
+    port: Number(c.port) || 465,
+    user: String(c.user),
+    pass: String(c.pass),
+    to: String(c.to)
+  }
+}
+
+function maskMail(s) {
+  const m = String(s || '').match(/^([^@]{1,3})[^@]*(@.*)$/)
+  return m ? m[1] + '****' + m[2] : '***'
+}
+
+function mailStatus() {
+  const cfg = loadMailConfig()
+  let hasFile = false
+  try { hasFile = fs.existsSync(MAIL_FILE) } catch (e) { hasFile = false }
+  let hasPass = false
+  try {
+    const raw = JSON.parse(fs.readFileSync(MAIL_FILE, 'utf8'))
+    hasPass = !!(raw && String(raw.pass || '').length > 0)
+  } catch (e) { hasPass = false }
+  return {
+    configFile: hasFile,
+    hasPass,
+    enabled: !!cfg,
+    to: cfg ? maskMail(cfg.to) : '',
+    lastAt: MAIL_LAST.at || 0,
+    lastOk: MAIL_LAST.ok,
+    lastError: MAIL_LAST.error ? String(MAIL_LAST.error).slice(0, 160) : ''
+  }
+}
+
+function feedbackStatus(res) {
+  let lines = 0
+  try {
+    lines = fs.readFileSync(FEEDBACK_FILE, 'utf8').split('\n').filter(Boolean).length
+  } catch (e) { lines = 0 }
+  sendJSON(res, 200, { ok: true, saved: lines, mail: mailStatus() })
+}
 
 function fbRateLimited(ip) {
   const now = Date.now()
@@ -334,6 +392,7 @@ function fbRateLimited(ip) {
 }
 
 function handleFeedback(req, res) {
+  if (req.method === 'GET') return feedbackStatus(res)
   if (req.method !== 'POST') return sendJSON(res, 405, { ok: false, error: '只收 POST' })
 
   const ip = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() ||
@@ -372,7 +431,39 @@ function handleFeedback(req, res) {
     } catch (e) {
       return sendJSON(res, 500, { ok: false, error: '存不下来' })
     }
-    sendJSON(res, 200, { ok: true, id: rec.id })
+
+    // 先落盘再发信：邮件发不出去也不能让用户的提交失败
+    const cfg = loadMailConfig()
+    if (!cfg) return sendJSON(res, 200, { ok: true, id: rec.id, mail: false, mailError: '未配置邮箱' })
+
+    const when = new Date(rec.at).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false })
+    const text2 = [
+      '时间：' + when,
+      '版本：' + (rec.ver || '未知'),
+      '来源页：' + (rec.from || '-'),
+      '机型：' + (rec.ua || '-'),
+      '编号：' + rec.id,
+      '',
+      '正文：',
+      rec.text
+    ].join('\n')
+
+    sendMail(cfg, {
+      subject: '【鬼邮局留言】' + rec.text.slice(0, 18).replace(/\s+/g, ' '),
+      text: text2
+    }, 7000).then(() => {
+      MAIL_LAST = { at: Date.now(), ok: true, error: '' }
+      sendJSON(res, 200, { ok: true, id: rec.id, mail: true })
+    }).catch((e) => {
+      const msg = (e && e.message) || String(e)
+      MAIL_LAST = { at: Date.now(), ok: false, error: msg }
+      try {
+        fs.appendFileSync(MAIL_LOG, JSON.stringify({
+          id: rec.id, ok: false, error: msg, at: new Date().toISOString()
+        }) + '\n', 'utf8')
+      } catch (e2) { /* 日志写不了就算了 */ }
+      sendJSON(res, 200, { ok: true, id: rec.id, mail: false, mailError: msg.slice(0, 120) })
+    })
   })
 }
 
