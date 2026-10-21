@@ -3806,7 +3806,8 @@
       if (ctrl) { try { ctrl.abort(); } catch (e) {} }
     }, 8000);
     try {
-      fetch(FB_URL, {
+      // 部署网关要求所有请求带 sharecode，不带会回 403 的拦截页
+      fetch(withSharecode(FB_URL), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: body,
