@@ -315,6 +315,67 @@ function handleLink(reqUrl, res) {
   })
 }
 
+/* ---------------- 开发者留言 ---------------- */
+/* 只做一件事：把一条留言追加进 data/feedback.jsonl。
+   写不进去就回 500，前端会把留言留在本机，之后自己重试。
+   不存 IP，只用来做内存里的限流。 */
+const FEEDBACK_DIR = path.join(ROOT, 'data')
+const FEEDBACK_FILE = path.join(FEEDBACK_DIR, 'feedback.jsonl')
+const FB_HITS = new Map()
+
+function fbRateLimited(ip) {
+  const now = Date.now()
+  const b = FB_HITS.get(ip) || { n: 0, t: now }
+  if (now - b.t > 3600e3) { b.n = 0; b.t = now }
+  if (b.n >= 20) { FB_HITS.set(ip, b); return true }
+  b.n++
+  FB_HITS.set(ip, b)
+  return false
+}
+
+function handleFeedback(req, res) {
+  if (req.method !== 'POST') return sendJSON(res, 405, { ok: false, error: '只收 POST' })
+
+  const ip = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() ||
+             (req.socket && req.socket.remoteAddress) || '-'
+  if (fbRateLimited(ip)) return sendJSON(res, 429, { ok: false, error: '提交太频繁，歇一会儿' })
+
+  let size = 0
+  const chunks = []
+  req.on('data', (d) => {
+    size += d.length
+    if (size > 8192) { req.destroy(); return }
+    chunks.push(d)
+  })
+  req.on('end', () => {
+    let body = {}
+    try {
+      body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}')
+    } catch (e) {
+      return sendJSON(res, 400, { ok: false, error: '格式不对' })
+    }
+    const text = String(body.text || '').trim().slice(0, 2000)
+    if (text.length < 2) return sendJSON(res, 400, { ok: false, error: '内容太短' })
+
+    const meta = (body.meta && typeof body.meta === 'object') ? body.meta : {}
+    const rec = {
+      id: 'fb_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7),
+      at: new Date().toISOString(),
+      text,
+      ver: String(meta.ver || '').slice(0, 24),
+      ua: String(meta.ua || '').slice(0, 200),
+      from: String(meta.screen || '').slice(0, 24)
+    }
+    try {
+      fs.mkdirSync(FEEDBACK_DIR, { recursive: true })
+      fs.appendFileSync(FEEDBACK_FILE, JSON.stringify(rec) + '\n', 'utf8')
+    } catch (e) {
+      return sendJSON(res, 500, { ok: false, error: '存不下来' })
+    }
+    sendJSON(res, 200, { ok: true, id: rec.id })
+  })
+}
+
 function sendJSON(res, code, obj) {
   const body = Buffer.from(JSON.stringify(obj), 'utf8')
   res.writeHead(code, {
@@ -399,6 +460,11 @@ function serveStatic(reqUrl, res) {
 
   const file = path.join(ROOT, path.normalize(p).replace(/^(\.\.[\/\\])+/, ''))
   if (!file.startsWith(ROOT)) { res.writeHead(403); return res.end('forbidden') }
+  // data/ 存的是用户留言，不能当静态资源读走
+  if (file.startsWith(FEEDBACK_DIR + path.sep) || file === FEEDBACK_DIR) {
+    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' })
+    return res.end('404 没有这个文件')
+  }
 
   fs.stat(file, (err, st) => {
     if (err || !st.isFile()) {
@@ -478,13 +544,14 @@ const server = http.createServer((req, res) => {
   if (req.method === 'OPTIONS') {
     res.writeHead(204, {
       'Access-Control-Allow-Origin': '*',
-      'Access-Control-Allow-Methods': 'GET,OPTIONS',
+      'Access-Control-Allow-Methods': 'GET,POST,OPTIONS',
       'Access-Control-Allow-Headers': 'Content-Type'
     })
     return res.end()
   }
 
   if (u.indexOf('/api/app-version') === 0) return handleAppVersion(u, res)
+  if (u.indexOf('/api/feedback') === 0) return handleFeedback(req, res)
   if (u.indexOf('/api/link') === 0) return handleLink(u, res)
   if (u.indexOf('/api/health') === 0) return sendJSON(res, 200, { ok: true, ts: Date.now() })
   // 网关对静态扩展名的请求可能不转发查询串，所以动态清单走 /api/ 前缀

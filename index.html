@@ -140,6 +140,7 @@
         <div class="me-row" data-go="remind"><span class="me-label">闹钟</span><span class="me-value" id="me-remind">07:30</span></div>
         <div class="me-row" id="swipe-row"><span class="me-label">右滑返回上一级</span><span class="me-value on" id="swipe-val">已开启</span></div>
         <div class="me-row" id="swipe-tabs-row"><span class="me-label">左右滑动切换板块</span><span class="me-value on" id="swipe-tabs-val">已开启</span></div>
+        <div class="me-row" data-go="feedback"><span class="me-label">给开发者留言</span><span class="me-value" id="me-feedback">写一句 ›</span></div>
         <div class="me-row" id="clear-row"><span class="me-label">清空本机数据</span><span class="me-value">谨慎</span></div>
       </div>
       <div class="hint" style="margin-top:12px">
@@ -296,6 +297,39 @@
       <div class="btn btn-primary" id="upd-action">立即更新</div>
       <div class="inst-copy-row" id="upd-later">稍后再说</div>
       <div class="hint" id="upd-hint"></div>
+    </div>
+  </section>
+
+  <!-- 给开发者留言 -->
+  <section class="screen sub" id="s-feedback" hidden>
+    <div class="nav"><span class="nav-back" data-back>‹</span><span class="nav-title">给开发者留言</span></div>
+    <div class="pad">
+      <div class="fb-wrap">
+        <div class="fb-hero">
+          <div class="fb-icon">✉</div>
+          <div class="fb-hero-txt">
+            <div class="fb-title">卡住了，或者想要个功能？</div>
+            <div class="fb-sub">直接写给开发者。能修的修，能加的加。</div>
+          </div>
+        </div>
+
+        <div class="card card-pad">
+          <textarea class="textarea fb-text" id="fb-text" maxlength="500" rows="5"
+            placeholder="比如：待办列表滑到一半会跳回去；希望能按标签分组；某个文件读完是空的……"></textarea>
+          <div class="fb-meta">
+            <span class="fb-count" id="fb-count">0 / 500</span>
+            <span class="fb-tip">写清楚一点，更容易被修好</span>
+          </div>
+          <div class="btn btn-primary disabled" id="fb-send">提交给开发者</div>
+          <div class="hint" id="fb-hint">提交后会存一份在本机，没网也不会丢；联网后自动重发。</div>
+        </div>
+
+        <div class="sec-head fb-rec-head">
+          <span class="sec-title">我的留言</span>
+          <span class="sec-more" id="fb-clear" hidden>清空记录</span>
+        </div>
+        <div class="card" id="fb-list"></div>
+      </div>
     </div>
   </section>
 

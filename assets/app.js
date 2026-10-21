@@ -13,6 +13,10 @@
   var STORE_KEY = 'guiji-v1';
 
   /* ---------------- 状态 ---------------- */
+  var FB_MAX = 500;                 // 单条留言字数上限
+  var FB_KEEP = 20;                 // 本机最多留多少条记录
+  var FB_URL = '/api/feedback';     // 提交地址，服务端追加写进 data/feedback.jsonl
+
   var DEFAULT_SETTINGS = {
     remindEnabled: true,
     remindAt: '07:30',
@@ -32,6 +36,7 @@
     todos: [],
     reminders: [],
     reports: [],
+    feedback: [],     // 给开发者的留言：本机留底，发不出去也不会丢
     settings: {
       remindEnabled: true,
       remindAt: '07:30',
@@ -191,6 +196,7 @@
         db.todos = data.todos || [];
         db.reminders = data.reminders || [];
         db.reports = data.reports || [];
+        db.feedback = Array.isArray(data.feedback) ? data.feedback : [];
         // 老数据没有 settings，补上默认值
         var s = data.settings || {};
         db.settings = {
@@ -2947,6 +2953,14 @@
       ver.className = 'me-value ' + (v ? 'off' : 'on');
     }
 
+    // 留言：写过的就显示条数，没写过给个动作提示
+    var fbv = $('#me-feedback');
+    if (fbv) {
+      var fn = fbRecords().length;
+      fbv.textContent = fn ? ('已留言 ' + fn + ' 条') : '写一句 ›';
+      fbv.className = 'me-value ' + (fn ? 'on' : 'off');
+    }
+
     // APP 版本：网页版没有这个概念，直接说清楚
     var av = $('#me-app-ver');
     if (av) {
@@ -3703,6 +3717,164 @@
     else if (name === 'me') renderMe();
   }
 
+  /* ---------------- 给开发者留言 ---------------- */
+  function fbRecords() {
+    if (!Array.isArray(db.feedback)) db.feedback = [];
+    return db.feedback;
+  }
+
+  function fbNowText() {
+    var el = $('#fb-text');
+    return el ? String(el.value || '').replace(/^\s+|\s+$/g, '') : '';
+  }
+
+  function fbStatusLabel(s) {
+    if (s === 'sent') return '已提交';
+    if (s === 'fail') return '未发出';
+    return '待提交';
+  }
+
+  /* 输入框 → 字数、按钮可用状态、记录列表，一次刷完 */
+  function renderFeedback() {
+    var el = $('#fb-text');
+    var cnt = $('#fb-count');
+    var send = $('#fb-send');
+    var n = el ? String(el.value || '').length : 0;
+
+    if (cnt) {
+      cnt.textContent = n + ' / ' + FB_MAX;
+      cnt.classList.toggle('warn', n >= FB_MAX);
+    }
+    if (send) {
+      var ready = n > 0;
+      send.classList.toggle('disabled', !ready);
+      send.textContent = ready ? '提交给开发者' : '先写点什么';
+    }
+    renderFeedbackList();
+  }
+
+  function renderFeedbackList() {
+    var box = $('#fb-list');
+    if (!box) return;
+    var list = fbRecords().slice().sort(function (a, b) { return (b.at || 0) - (a.at || 0); });
+    var clr = $('#fb-clear');
+    if (clr) clr.hidden = list.length === 0;
+
+    if (!list.length) {
+      box.innerHTML = '<div class="fb-empty">还没有留言。遇到的问题、想要的功能，都可以写。</div>';
+      return;
+    }
+    box.innerHTML = list.slice(0, 8).map(function (r) {
+      var st = r.status || 'pending';
+      return '<div class="fb-rec">' +
+        '<div class="fb-rec-top">' +
+          '<span class="fb-rec-time">' + esc(relTime(new Date(r.at || Date.now()).toISOString())) + '</span>' +
+          '<span class="fb-badge ' + st + '">' + fbStatusLabel(st) + '</span>' +
+        '</div>' +
+        '<div class="fb-rec-text">' + esc(r.text || '') + '</div>' +
+        (st === 'fail'
+          ? '<div class="fb-retry" data-fb-retry="' + esc(r.id) + '">没发出去，点这里重试</div>'
+          : '') +
+      '</div>';
+    }).join('');
+  }
+
+  function postFeedback(rec, opts) {
+    var o = opts || {};
+    rec.tries = (rec.tries || 0) + 1;
+    var body = JSON.stringify({
+      text: rec.text,
+      meta: {
+        ver: appVersionName(),
+        ua: String(navigator.userAgent || '').slice(0, 180),
+        screen: ui.screen || ''
+      }
+    });
+    var settle = function (ok) {
+      rec.status = ok ? 'sent' : 'fail';
+      save();
+      renderFeedbackList();
+      renderMe();
+      if (o.silent) return;
+      if (ok) toast('已发给开发者，谢谢');
+      else toast('没发出去，已存在本机');
+    };
+
+    var ctrl = null;
+    try { ctrl = new AbortController(); } catch (e) { ctrl = null; }
+    var timer = setTimeout(function () {
+      if (ctrl) { try { ctrl.abort(); } catch (e) {} }
+    }, 8000);
+    try {
+      fetch(FB_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: body,
+        signal: ctrl ? ctrl.signal : undefined
+      }).then(function (r) {
+        return r.json().catch(function () { return {}; }).then(function (j) {
+          return !!(r && r.ok && j && j.ok);
+        });
+      }).then(function (ok) {
+        clearTimeout(timer);
+        settle(ok);
+      }).catch(function () {
+        clearTimeout(timer);
+        settle(false);
+      });
+    } catch (e) {
+      clearTimeout(timer);
+      settle(false);
+    }
+  }
+
+  function submitFeedback() {
+    var text = fbNowText();
+    if (!text) { toast('先写点什么'); return; }
+    if (text.length > FB_MAX) text = text.slice(0, FB_MAX);
+
+    var rec = { id: 'fb_' + uid(), text: text, at: Date.now(), status: 'pending', tries: 0 };
+    var list = fbRecords();
+    list.unshift(rec);
+    if (list.length > FB_KEEP) db.feedback = list.slice(0, FB_KEEP);
+
+    save();
+    var el = $('#fb-text');
+    if (el) el.value = '';
+    renderFeedback();
+    renderMe();
+    postFeedback(rec);
+  }
+
+  function retryFeedback(id) {
+    var rec = fbRecords().filter(function (r) { return r.id === id; })[0];
+    if (!rec) return;
+    rec.status = 'pending';
+    save();
+    renderFeedbackList();
+    postFeedback(rec);
+  }
+
+  /* 打开 APP 时把没发出去的补发一遍，最多三次，不打扰 */
+  function flushFeedback() {
+    var pend = fbRecords().filter(function (r) {
+      return r.status !== 'sent' && (r.tries || 0) < 3;
+    });
+    pend.slice(0, 3).forEach(function (r, i) {
+      setTimeout(function () { postFeedback(r, { silent: true }); }, 1500 + i * 900);
+    });
+  }
+
+  function clearFeedback() {
+    if (!fbRecords().length) return;
+    if (!window.confirm('清空本机留言记录？已经发出去的留言不会撤回。')) return;
+    db.feedback = [];
+    save();
+    renderFeedback();
+    renderMe();
+    toast('记录已清空');
+  }
+
   function showScreen(name, opts) {
     var isSub = opts && opts.sub;
     var from = opts && opts.from;
@@ -4374,6 +4546,26 @@
       });
     });
 
+    // 给开发者留言：边输边算字数，按钮跟着可用
+    var fbTextEl = $('#fb-text');
+    if (fbTextEl) fbTextEl.addEventListener('input', renderFeedback);
+    var fbSend = $('#fb-send');
+    if (fbSend) {
+      fbSend.addEventListener('click', function () {
+        if (fbSend.classList.contains('disabled')) return;
+        submitFeedback();
+      });
+    }
+    var fbClearBtn = $('#fb-clear');
+    if (fbClearBtn) fbClearBtn.addEventListener('click', clearFeedback);
+    var fbListBox = $('#fb-list');
+    if (fbListBox) {
+      fbListBox.addEventListener('click', function (e) {
+        var t = e.target.closest('[data-fb-retry]');
+        if (t) retryFeedback(t.getAttribute('data-fb-retry'));
+      });
+    }
+
     // 通用点击委托
     document.addEventListener('click', function (e) {
       // 左滑打开着的行：点外面就收起来；点行本身也只收起，不当成「切换完成」
@@ -4419,6 +4611,7 @@
         if (go === 'library') { renderLibrary(); showScreen('library', { sub: true }); return; }
         if (go === 'remind') { renderRemind(); showScreen('remind', { sub: true }); return; }
         if (go === 'install') { renderInstall(); showScreen('install', { sub: true }); return; }
+        if (go === 'feedback') { renderFeedback(); showScreen('feedback', { sub: true }); return; }
         if (go === 'update') { openUpdatePage(); return; }
         return;
       }
@@ -5055,6 +5248,7 @@
     var wentElsewhere = handleEntryParams();
     if (!wentElsewhere) showScreen('home');
     selfTest();
+    flushFeedback();   // 上次没发出去的留言，开机补发
 
     // 回到页面时看一眼剪贴板：从微信复制了链接切回来，这里会冒出来
     if (!wentElsewhere) {
@@ -5122,6 +5316,11 @@
       addEventsToPhoneCalendar: addEventsToPhoneCalendar,
       renderItem: renderItem,
       handleFile: handleFile, handlePDF: handlePDF,
+      feedback: {
+        render: renderFeedback, submit: submitFeedback, post: postFeedback,
+        retry: retryFeedback, flush: flushFeedback, clear: clearFeedback,
+        list: fbRecords, max: FB_MAX, url: FB_URL
+      },
       todo: {
         create: createTodo, setDone: setNodeDone, mark: markImportant,
         del: deleteNodeWithUndo, undo: undoDelete,
@@ -5133,8 +5332,7 @@
         repeatText: repeatText
       },
       update: {
-        check: checkUpdate, start: startUpdate, install: installUpdate,
-        retry: retryUpdate, render: renderUpdate, bar: renderUpdateBar,
+        check: checkUpdate, start: startUpdate, install: installUpdate,        retry: retryUpdate, render: renderUpdate, bar: renderUpdateBar,
         dismiss: dismissUpdateBar, open: openUpdatePage,
         code: appVersionCode, name: appVersionName,
         progress: window.__guijiUpdateProgress,

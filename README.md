@@ -15,6 +15,7 @@
   - 标为重要的任务，到期当天 09:30 直接弹系统闹钟
   - 一键写进手机系统日历（APP 内直写 CalendarContract，网页版导出 .ics）
 - **早报**：每天早上汇总今天要处理什么，重要的事单独拎出来
+- **给开发者留言**：我的 → 给开发者留言，写一段话直接提交；本机留底，发不出去会自动重试
 - **闹钟**：固定时间点提醒，开机自动恢复，可选短信兜底
 - **APP**：安卓安装包（应用内自动更新），PWA 可加到桌面
 - **手势**：子页任何位置右滑返回上一级，主板块左右滑动切换
@@ -59,4 +60,13 @@ web/
 ## 说明
 
 - 数据存在用户手机本地（localStorage），服务器不落用户内容
+- 例外：`POST /api/feedback` 会把留言追加写进 `data/feedback.jsonl`（`data/` 已在 .gitignore 里，且禁止静态访问）
 - `sharecode` 是部署网关的访问码，与代码一起公开
+
+## 接口
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/app-version` | 版本检查，返回 latest / minSupported |
+| GET | `/api/link?url=` | 抓取公开网页正文 |
+| POST | `/api/feedback` | 提交留言，body `{text, meta:{ver,ua,screen}}`，回 `{ok,id}`；单条 ≤8KB，同 IP 每小时 20 条 |
