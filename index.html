@@ -2,12 +2,11 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="default" />
 <meta name="apple-mobile-web-app-title" content="鬼邮局" />
-<meta name="theme-color" content="#F5F6F8" />
-<meta name="apple-mobile-web-app-title" content="鬼邮局" />
+<meta name="theme-color" content="#F8F9FA" />
 <meta name="format-detection" content="telephone=no" />
 <title>鬼邮局</title>
 <meta name="build" content="__BUILD__" />
@@ -35,9 +34,46 @@
 })();
 </script>
 <link rel="apple-touch-icon" href="/assets/icon-180.png?sharecode=GT7GTQCHUK" />
+<link rel="icon" type="image/png" sizes="180x180" href="/assets/icon-180.png?sharecode=GT7GTQCHUK" />
 <link rel="stylesheet" href="assets/style.css" />
 </head>
 <body>
+<!-- 本地图标共用符号，不发起网络请求 -->
+<svg class="icon-defs" width="0" height="0" aria-hidden="true" focusable="false" xmlns:xlink="http://www.w3.org/1999/xlink">
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 10l9-7 9 7v10H3z M9 20v-7h6v7"/></symbol>
+  <symbol id="i-checklist" viewBox="0 0 24 24"><path d="M9 5h12M9 12h12M9 19h12M2 5l2 2 3-4M2 12l2 2 3-4M2 19l2 2 3-4"/></symbol>
+  <symbol id="i-description" viewBox="0 0 24 24"><path d="M5 3h9l5 5v13H5z M14 3v5h5M8 12h8m-8 4h8"/></symbol>
+  <symbol id="i-person" viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2z M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8"/></symbol>
+  <symbol id="i-add" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+  <symbol id="i-left" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+  <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3 2.8 5.8 6.4.9-4.6 4.5 1.1 6.4-5.7-3-5.7 3 1.1-6.4-4.6-4.5 6.4-.9z"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 6h16M9 6V3h6v3m3 0-1 15H7L6 6m4 4v7m4-7v7"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M5 17h14l-2-3V9a5 5 0 0 0-10 0v5z M10 20a2 2 0 0 0 4 0"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><path d="M12 7v5l3 2"/><circle cx="12" cy="12" r="9"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13l4-4m-5 6-2 2a3.5 3.5 0 0 1-5-5l4-4a3.5 3.5 0 0 1 5 0m2 8a3.5 3.5 0 0 0 5 0l4-4a3.5 3.5 0 0 0-5-5l-2 2"/></symbol>
+  <symbol id="i-image" viewBox="0 0 24 24"><path d="M3 4h18v16H3z M3 17l5-5 4 4 4-5 5 6 M8 9h.01"/></symbol>
+  <symbol id="i-video" viewBox="0 0 24 24"><path d="M3 5h13v14H3z M16 10l5-4v12l-5-4"/></symbol>
+  <symbol id="i-article" viewBox="0 0 24 24"><path d="M4 4h16v16H4z M8 8h8m-8 4h8m-8 4h5"/></symbol>
+  <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V4m-5 5 5-5 5 5M4 16v4h16v-4"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v12m-5-5 5 5 5-5m-13 5v4h16v-4"/></symbol>
+  <symbol id="i-warning" viewBox="0 0 24 24"><path d="M12 3 2 20h20z M12 9v4m0 3h.01"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><path d="M12 11v6m0-10h.01"/><circle cx="12" cy="12" r="9"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><path d="m10 3-.6 2.6-1.8 1L5 6l-2 3.5 2 1.8v1.4l-2 1.8L5 18l2.6-.6 1.8 1L10 21h4l.6-2.6 1.8-1 2.6.6 2-3.5-2-1.8v-1.4l2-1.8L19 6l-2.6.6-1.8-1L14 3z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-edit" viewBox="0 0 24 24"><path d="m4 16 12-12 4 4L8 20H4zm10-10 4 4"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 10a8 8 0 1 0 0 5M20 4v6h-6"/></symbol>
+  <symbol id="i-wifi" viewBox="0 0 24 24"><path d="M2 8a16 16 0 0 1 20 0M5 12a11 11 0 0 1 14 0m-11 4a6 6 0 0 1 8 0m-4 4h.01"/></symbol>
+  <symbol id="i-mail" viewBox="0 0 24 24"><path d="M3 5h18v14H3z M3 6l9 7 9-7"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l2 2m10 10 2 2m0-14-2 2M7 17l-2 2"/><circle cx="12" cy="12" r="4"/></symbol>
+  <symbol id="i-calendar" viewBox="0 0 24 24"><path d="M3 6h18v15H3z M7 3v5m10-5v5M3 10h18"/></symbol>
+  <symbol id="i-inbox" viewBox="0 0 24 24"><path d="M3 14l3-9h12l3 9v5H3z M3 14h5l2 2h4l2-2h5"/></symbol>
+  <symbol id="i-spinner" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 1-9 9"/></symbol>
+</svg>
+
 
 <div id="app">
 
@@ -46,69 +82,69 @@
     <div class="pad">
       <div class="hero">
         <div class="hero-top">
+          <svg class="ic brand-mark" aria-hidden="true" focusable="false"><use href="#i-mail" xlink:href="#i-mail"></use></svg>
           <div>
             <div class="brand">鬼邮局</div>
             <div class="brand-sub" id="today-label">—</div>
           </div>
-          <div class="sign-row" id="sign-row"></div>
         </div>
       </div>
 
       <!-- 早晨提醒：每天早上置顶，点「收起」当天不再出现 -->
       <div class="morning" id="morning-card" hidden>
         <div class="morning-head">
-          <div class="morning-title" id="morning-title">早上好</div>
-          <div class="morning-x" data-act="morning-dismiss">收起</div>
+          <div class="morning-title"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-sun" xlink:href="#i-sun"></use></svg><span id="morning-title">早上好</span></div>
+          <div class="morning-x" data-act="morning-dismiss" role="button" tabindex="0">收起</div>
         </div>
         <div class="morning-lines" id="morning-lines"></div>
         <div class="morning-foot">
           <span class="morning-when" id="morning-when"></span>
-          <span class="morning-go" data-go="todos">看时间表 ›</span>
+          <span class="morning-go" data-go="todos" role="button" tabindex="0">看时间表 <svg class="ic" aria-hidden="true" focusable="false"><use href="#i-right" xlink:href="#i-right"></use></svg></span>
         </div>
       </div>
 
       <!-- 有新版本时冒出来 -->
       <div class="upd-bar" id="update-bar" hidden>
-        <div class="ub-main" data-act="update-open">
-          <span class="ub-ic">↑</span>
+        <div class="ub-main" data-act="update-open" role="button" tabindex="0">
+          <span class="ub-ic"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-refresh" xlink:href="#i-refresh"></use></svg></span>
           <span class="ub-text" id="update-text">有新版本</span>
         </div>
-        <span class="ub-x" data-act="update-dismiss">×</span>
+        <span class="ub-x" data-act="update-dismiss" role="button" tabindex="0" aria-label="关闭更新提示"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-close" xlink:href="#i-close"></use></svg></span>
       </div>
 
       <!-- 装到桌面 -->
       <div class="inst-bar" id="install-bar" hidden>
-        <div class="ib-main" data-go="install">
-          <span class="ib-ic">↓</span>
+        <div class="ib-main" data-go="install" role="button" tabindex="0">
+          <span class="ib-ic"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-download" xlink:href="#i-download"></use></svg></span>
           <span class="ib-text" id="ib-text">装到桌面，像个 APP</span>
         </div>
-        <span class="ib-x" data-act="install-dismiss">×</span>
+        <span class="ib-x" data-act="install-dismiss" role="button" tabindex="0" aria-label="关闭安装提示"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-close" xlink:href="#i-close"></use></svg></span>
       </div>
 
       <!-- 剪贴板里有链接时冒出来，一点就读 -->
       <div class="clip-bar" id="clip-bar" hidden>
-        <div class="clip-main" id="clip-go">
-          <span class="clip-ic">链</span>
+        <div class="clip-main" id="clip-go" role="button" tabindex="0">
+          <span class="clip-ic"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-link" xlink:href="#i-link"></use></svg></span>
           <span class="clip-text" id="clip-text">剪贴板里有个链接</span>
         </div>
-        <span class="clip-x" data-act="clip-dismiss">×</span>
+        <span class="clip-x" data-act="clip-dismiss" role="button" tabindex="0" aria-label="关闭剪贴板提示"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-close" xlink:href="#i-close"></use></svg></span>
       </div>
 
       <div class="notice" id="cloud-notice" hidden></div>
 
       <div class="stats-row">
-        <div class="stat-box"><div class="stat-num" id="st-new">0</div><div class="stat-lab">今日新增</div></div>
-        <div class="stat-box"><div class="stat-num" id="st-todo">0</div><div class="stat-lab">待办</div></div>
-        <div class="stat-box"><div class="stat-num" id="st-due">0</div><div class="stat-lab">7 天内到期</div></div>
+        <div class="stat-box"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-inbox" xlink:href="#i-inbox"></use></svg><div class="stat-num" id="st-new">0</div><div class="stat-lab">今日新增</div></div>
+        <div class="stat-box"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-checklist" xlink:href="#i-checklist"></use></svg><div class="stat-num" id="st-todo">0</div><div class="stat-lab">待办</div></div>
+        <div class="stat-box"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-calendar" xlink:href="#i-calendar"></use></svg><div class="stat-num" id="st-due">0</div><div class="stat-lab">7 天内到期</div></div>
       </div>
 
       <div class="sec" id="today-sec" hidden>
-        <div class="sec-head"><span class="sec-title">今天</span><span class="sec-more" data-go="todos">全部</span></div>
+        <div class="sec-head"><span class="sec-title">今天</span><span class="sec-more" data-go="todos" role="button" tabindex="0">全部</span></div>
         <div class="card" id="today-list"></div>
       </div>
 
       <div class="sec">
-        <div class="sec-head"><span class="sec-title">最近收到</span><span class="sec-more" data-go="library">全部</span></div>
+        <div class="sec-head"><span class="sec-title">最近收到</span><span class="sec-more" data-go="library" role="button" tabindex="0">全部</span></div>
         <div class="card" id="recent-list"></div>
       </div>
     </div>
@@ -118,7 +154,7 @@
   <section class="screen" id="s-reports" hidden>
     <div class="pad">
       <div class="hero"><div class="brand">报告</div><div class="brand-sub">把一天里处理过的事，汇成一页</div></div>
-      <div class="btn btn-primary" id="gen-report" style="margin:20px 0 22px">生成今天的报告</div>
+      <div class="btn btn-primary" id="gen-report" style="margin:20px 0 22px" role="button" tabindex="0">生成今天的报告</div>
       <div id="report-list"></div>
     </div>
   </section>
@@ -128,20 +164,20 @@
     <div class="pad">
       <div class="hero"><div class="brand">我的</div><div class="brand-sub">数据存在这台手机上</div></div>
       <div class="card card-pad">
-        <div class="me-row"><span class="me-label">AI 分析</span><span class="me-value" id="ai-state">检测中…</span></div>
-        <div class="me-row"><span class="me-label">已处理内容</span><span class="me-value" id="me-items">0 条</span></div>
-        <div class="me-row" id="ver-row"><span class="me-label">网页版本</span><span class="me-value" id="me-ver">—</span></div>
-        <div class="me-row" id="upd-row"><span class="me-label">APP 版本</span><span class="me-value" id="me-app-ver">—</span></div>
-        <div class="me-row" id="autoupd-row"><span class="me-label">WiFi 下自动下载更新</span><span class="me-value on" id="autoupd-val">已开启</span></div>
-        <div class="me-row"><span class="me-label">支持格式</span><span class="me-value">图片 / 视频 / 文字 / 链接 / Office / PDF</span></div>
+        <div class="me-row"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-info" xlink:href="#i-info"></use></svg><span class="me-label">AI 分析</span><span class="me-value" id="ai-state">检测中…</span></div>
+        <div class="me-row"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-inbox" xlink:href="#i-inbox"></use></svg><span class="me-label">已处理内容</span><span class="me-value" id="me-items">0 条</span></div>
+        <div class="me-row" id="ver-row"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-description" xlink:href="#i-description"></use></svg><span class="me-label">网页版本</span><span class="me-value" id="me-ver">—</span></div>
+        <div class="me-row" id="upd-row" role="button" tabindex="0"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-refresh" xlink:href="#i-refresh"></use></svg><span class="me-label">APP 版本</span><span class="me-value" id="me-app-ver">—</span><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-right" xlink:href="#i-right"></use></svg></div>
+        <div class="me-row me-switch" id="autoupd-row" role="button" tabindex="0"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-wifi" xlink:href="#i-wifi"></use></svg><span class="me-label">WiFi 下自动下载更新</span><span class="me-value on" id="autoupd-val">已开启</span></div>
+        <div class="me-row"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-article" xlink:href="#i-article"></use></svg><span class="me-label">支持格式</span><span class="me-value">图片 / 视频 / 文字 / 链接 / Office / PDF</span></div>
       </div>
       <div class="card card-pad" style="margin-top:14px">
-        <div class="me-row" data-go="install"><span class="me-label">装到手机桌面</span><span class="me-value on" id="me-install">点这里</span></div>
-        <div class="me-row" data-go="remind"><span class="me-label">闹钟</span><span class="me-value" id="me-remind">07:30</span></div>
-        <div class="me-row" id="swipe-row"><span class="me-label">右滑返回上一级</span><span class="me-value on" id="swipe-val">已开启</span></div>
-        <div class="me-row" id="swipe-tabs-row"><span class="me-label">左右滑动切换板块</span><span class="me-value on" id="swipe-tabs-val">已开启</span></div>
-        <div class="me-row" data-go="feedback"><span class="me-label">给开发者留言</span><span class="me-value" id="me-feedback">写一句 ›</span></div>
-        <div class="me-row" id="clear-row"><span class="me-label">清空本机数据</span><span class="me-value">谨慎</span></div>
+        <div class="me-row" data-go="install" role="button" tabindex="0"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-download" xlink:href="#i-download"></use></svg><span class="me-label">装到手机桌面</span><span class="me-value on" id="me-install">点这里</span><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-right" xlink:href="#i-right"></use></svg></div>
+        <div class="me-row" data-go="remind" role="button" tabindex="0"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-bell" xlink:href="#i-bell"></use></svg><span class="me-label">闹钟</span><span class="me-value" id="me-remind">07:30</span><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-right" xlink:href="#i-right"></use></svg></div>
+        <div class="me-row me-switch" id="swipe-row" role="button" tabindex="0"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-left" xlink:href="#i-left"></use></svg><span class="me-label">右滑返回上一级</span><span class="me-value on" id="swipe-val">已开启</span></div>
+        <div class="me-row me-switch" id="swipe-tabs-row" role="button" tabindex="0"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-right" xlink:href="#i-right"></use></svg><span class="me-label">左右滑动切换板块</span><span class="me-value on" id="swipe-tabs-val">已开启</span></div>
+        <div class="me-row" data-go="feedback" role="button" tabindex="0"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-mail" xlink:href="#i-mail"></use></svg><span class="me-label">给开发者留言</span><span class="me-value" id="me-feedback">写一句</span><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-right" xlink:href="#i-right"></use></svg></div>
+        <div class="me-row" id="clear-row" role="button" tabindex="0"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-trash" xlink:href="#i-trash"></use></svg><span class="me-label">清空本机数据</span><span class="me-value">谨慎</span></div>
       </div>
       <div class="hint" style="margin-top:12px">
         手势说明：在子页面里，从屏幕下方靠左的位置向右滑，返回上一级；在首页/待办/报告/我的之间，任意位置左右滑可切换板块，滑到一半就会看到下一页。电脑上可用 ← → 键切换。
@@ -153,26 +189,27 @@
         ② 安卓：把本页「添加到主屏幕」，之后在别的 App 的分享面板里能直接选「鬼邮局」；<br />
         ③ iPhone：用「快捷指令」建一个接收网址、打开本页并带上 <b>?u=</b> 的动作，就能出现在微信的分享菜单里。
       </div>
+      <div class="sign-row hint" id="sign-row"><span class="sign-char">黄</span><span class="sign-char">信</span><span class="sign-char">号</span><span class="sign-char">天</span><span class="sign-char">下</span><span class="sign-char">无</span><span class="sign-char">敌</span></div>
     </div>
   </section>
 
   <!-- 结果页 -->
   <section class="screen sub" id="s-item" hidden>
-    <div class="nav"><span class="nav-back" data-back>‹</span><span class="nav-title">分析结果</span></div>
+    <div class="nav"><span class="nav-back" data-back role="button" tabindex="0" aria-label="返回"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-left" xlink:href="#i-left"></use></svg></span><span class="nav-title">分析结果</span></div>
     <div class="pad" id="item-body"></div>
   </section>
 
   <!-- 文件库 -->
   <section class="screen sub" id="s-library" hidden>
-    <div class="nav"><span class="nav-back" data-back>‹</span><span class="nav-title">全部内容</span></div>
+    <div class="nav"><span class="nav-back" data-back role="button" tabindex="0" aria-label="返回"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-left" xlink:href="#i-left"></use></svg></span><span class="nav-title">全部内容</span></div>
     <div class="pad">
       <div class="chips" id="lib-filter">
-        <span class="chip on" data-kind="all">全部</span>
-        <span class="chip" data-kind="file">文件</span>
-        <span class="chip" data-kind="image">图片</span>
-        <span class="chip" data-kind="text">文字</span>
-        <span class="chip" data-kind="video">视频</span>
-        <span class="chip" data-kind="link">链接</span>
+        <span class="chip on" data-kind="all" role="button" tabindex="0"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-check" xlink:href="#i-check"></use></svg>全部</span>
+        <span class="chip" data-kind="file" role="button" tabindex="0"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-check" xlink:href="#i-check"></use></svg>文件</span>
+        <span class="chip" data-kind="image" role="button" tabindex="0"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-check" xlink:href="#i-check"></use></svg>图片</span>
+        <span class="chip" data-kind="text" role="button" tabindex="0"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-check" xlink:href="#i-check"></use></svg>文字</span>
+        <span class="chip" data-kind="video" role="button" tabindex="0"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-check" xlink:href="#i-check"></use></svg>视频</span>
+        <span class="chip" data-kind="link" role="button" tabindex="0"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-check" xlink:href="#i-check"></use></svg>链接</span>
       </div>
       <div class="card" id="lib-list"></div>
     </div>
@@ -184,11 +221,11 @@
       <div class="hero"><div class="brand">待办</div><div class="brand-sub" id="todo-sub">按时间排好，到点提醒你</div></div>
       <div id="todo-sum"></div>
       <div class="chips" id="todo-filter">
-        <span class="chip on" data-filter="all">全部</span>
-        <span class="chip" data-filter="open">进行中</span>
-        <span class="chip" data-filter="overdue">已逾期</span>
-        <span class="chip" data-filter="important">只看重要</span>
-        <span class="chip" data-filter="done">已完成</span>
+        <span class="chip on" data-filter="all" role="button" tabindex="0"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-check" xlink:href="#i-check"></use></svg>全部</span>
+        <span class="chip" data-filter="open" role="button" tabindex="0"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-check" xlink:href="#i-check"></use></svg>进行中</span>
+        <span class="chip" data-filter="overdue" role="button" tabindex="0"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-check" xlink:href="#i-check"></use></svg>已逾期</span>
+        <span class="chip" data-filter="important" role="button" tabindex="0"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-check" xlink:href="#i-check"></use></svg>只看重要</span>
+        <span class="chip" data-filter="done" role="button" tabindex="0"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-check" xlink:href="#i-check"></use></svg>已完成</span>
       </div>
       <div id="todo-timeline"></div>
     </div>
@@ -196,10 +233,10 @@
 
   <!-- 闹钟 -->
   <section class="screen sub" id="s-remind" hidden>
-    <div class="nav"><span class="nav-back" data-back>‹</span><span class="nav-title">闹钟</span></div>
+    <div class="nav"><span class="nav-back" data-back role="button" tabindex="0" aria-label="返回"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-left" xlink:href="#i-left"></use></svg></span><span class="nav-title">闹钟</span></div>
     <div class="pad">
       <div class="card card-pad">
-        <div class="me-row" id="rm-perm"><span class="me-label">系统通知</span><span class="me-value" id="rm-perm-val">检查中…</span></div>
+        <div class="me-row" id="rm-perm" role="button" tabindex="0"><span class="me-label">系统通知</span><span class="me-value" id="rm-perm-val">检查中…</span></div>
         <div class="me-row"><span class="me-label">重要事项提醒</span><span class="me-value">到期当天 09:30</span></div>
       </div>
 
@@ -218,27 +255,27 @@
         </div>
         <div class="sec-head" style="margin-top:16px"><span class="sec-title">重复</span></div>
         <div class="chips" id="af-repeat">
-          <span class="chip on" data-days="127">每天</span>
-          <span class="chip" data-days="62">工作日</span>
-          <span class="chip" data-days="0">仅一次</span>
+          <span class="chip on" data-days="127" role="button" tabindex="0"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-check" xlink:href="#i-check"></use></svg>每天</span>
+          <span class="chip" data-days="62" role="button" tabindex="0"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-check" xlink:href="#i-check"></use></svg>工作日</span>
+          <span class="chip" data-days="0" role="button" tabindex="0"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-check" xlink:href="#i-check"></use></svg>仅一次</span>
         </div>
-        <div class="btn btn-primary" id="af-save" style="margin-top:4px">保存闹钟</div>
-        <div class="inst-copy-row" id="af-cancel">取消</div>
+        <div class="btn btn-primary" id="af-save" style="margin-top:4px" role="button" tabindex="0">保存闹钟</div>
+        <div class="inst-copy-row" id="af-cancel" role="button" tabindex="0">取消</div>
       </div>
 
-      <div class="btn btn-ghost" id="alarm-add">+ 添加闹钟</div>
+      <div class="btn btn-ghost" id="alarm-add" role="button" tabindex="0"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-add" xlink:href="#i-add"></use></svg> 添加闹钟</div>
 
       <div class="sec-head" style="margin-top:24px"><span class="sec-title">自检</span></div>
       <div class="card card-pad">
-        <div class="me-row" id="rm-notif"><span class="me-label">通知权限</span><span class="me-value" id="rm-notif-val">检查中…</span></div>
+        <div class="me-row" id="rm-notif" role="button" tabindex="0"><span class="me-label">通知权限</span><span class="me-value" id="rm-notif-val">检查中…</span></div>
         <div class="me-row" id="rm-last"><span class="me-label">上次响铃</span><span class="me-value" id="rm-last-val">还没响过</span></div>
-        <div class="me-row" id="rm-battery"><span class="me-label">电池优化</span><span class="me-value on">去设置</span></div>
+        <div class="me-row" id="rm-battery" role="button" tabindex="0"><span class="me-label">电池优化</span><span class="me-value on">去设置</span></div>
       </div>
-      <div class="btn btn-ghost" id="rm-test10" style="margin-top:10px">10 秒后响一次（测试）</div>
+      <div class="btn btn-ghost" id="rm-test10" style="margin-top:10px" role="button" tabindex="0">10 秒后响一次（测试）</div>
 
       <div class="sec-head" style="margin-top:24px"><span class="sec-title">短信兜底</span></div>
       <div class="card card-pad">
-        <div class="me-row" id="rm-sms"><span class="me-label">到点发短信</span><span class="me-value" id="rm-sms-val">未开启</span></div>
+        <div class="me-row" id="rm-sms" role="button" tabindex="0"><span class="me-label">到点发短信</span><span class="me-value" id="rm-sms-val">未开启</span></div>
         <div class="af-row">
           <span class="af-lab">手机号</span>
           <input type="tel" id="rm-sms-num" class="af-input" placeholder="填了才会发" maxlength="15" />
@@ -250,7 +287,7 @@
 
       <div class="sec-head" style="margin-top:24px"><span class="sec-title">换一种方式</span></div>
       <div class="card card-pad">
-        <div class="me-row" id="rm-ics"><span class="me-label">写进手机日历</span><span class="me-value on">点这里导出</span></div>
+        <div class="me-row" id="rm-ics" role="button" tabindex="0"><span class="me-label">写进手机日历</span><span class="me-value on">点这里导出</span></div>
       </div>
       <div class="hint" style="margin-top:10px">
         闹钟装在手机系统里，响不响跟鬼邮局开没开着没关系。安卓上会像系统闹钟一样，在状态栏留一个闹钟图标。
@@ -263,10 +300,10 @@
 
   <!-- 装到桌面 -->
   <section class="screen sub" id="s-install" hidden>
-    <div class="nav"><span class="nav-back" data-back>‹</span><span class="nav-title">装到手机</span></div>
+    <div class="nav"><span class="nav-back" data-back role="button" tabindex="0" aria-label="返回"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-left" xlink:href="#i-left"></use></svg></span><span class="nav-title">装到手机</span></div>
     <div class="pad">
       <div class="inst-hero">
-        <div class="inst-icon"><i></i></div>
+        <div class="inst-icon"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-mail" xlink:href="#i-mail"></use></svg></div>
         <div class="inst-name">鬼邮局</div>
         <div class="inst-sub" id="inst-sub">装到桌面，就是个 APP</div>
       </div>
@@ -276,10 +313,10 @@
 
   <!-- 版本更新 -->
   <section class="screen sub" id="s-update" hidden>
-    <div class="nav"><span class="nav-back" data-back>‹</span><span class="nav-title">版本更新</span></div>
+    <div class="nav"><span class="nav-back" data-back role="button" tabindex="0" aria-label="返回"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-left" xlink:href="#i-left"></use></svg></span><span class="nav-title">版本更新</span></div>
     <div class="pad">
       <div class="upd-hero">
-        <div class="upd-icon">↑</div>
+        <div class="upd-icon"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-download" xlink:href="#i-download"></use></svg></div>
         <div class="upd-name">鬼邮局 <span id="upd-ver">—</span></div>
         <div class="upd-meta" id="upd-meta">—</div>
       </div>
@@ -294,19 +331,19 @@
         <div class="upd-ptext" id="upd-ptext">0%</div>
       </div>
 
-      <div class="btn btn-primary" id="upd-action">立即更新</div>
-      <div class="inst-copy-row" id="upd-later">稍后再说</div>
+      <div class="btn btn-primary" id="upd-action" role="button" tabindex="0">立即更新</div>
+      <div class="inst-copy-row" id="upd-later" role="button" tabindex="0">稍后再说</div>
       <div class="hint" id="upd-hint"></div>
     </div>
   </section>
 
   <!-- 给开发者留言 -->
   <section class="screen sub" id="s-feedback" hidden>
-    <div class="nav"><span class="nav-back" data-back>‹</span><span class="nav-title">给开发者留言</span></div>
+    <div class="nav"><span class="nav-back" data-back role="button" tabindex="0" aria-label="返回"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-left" xlink:href="#i-left"></use></svg></span><span class="nav-title">给开发者留言</span></div>
     <div class="pad">
       <div class="fb-wrap">
         <div class="fb-hero">
-          <div class="fb-icon">✉</div>
+          <div class="fb-icon"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-mail" xlink:href="#i-mail"></use></svg></div>
           <div class="fb-hero-txt">
             <div class="fb-title">卡住了，或者想要个功能？</div>
             <div class="fb-sub">直接写给开发者。能修的修，能加的加。</div>
@@ -320,13 +357,13 @@
             <span class="fb-count" id="fb-count">0 / 500</span>
             <span class="fb-tip">写清楚一点，更容易被修好</span>
           </div>
-          <div class="btn btn-primary disabled" id="fb-send">提交给开发者</div>
+          <div class="btn btn-primary disabled" id="fb-send" aria-disabled="true" role="button" tabindex="0">提交给开发者</div>
           <div class="hint" id="fb-hint">提交后会存一份在本机，没网也不会丢；联网后自动重发。</div>
         </div>
 
         <div class="sec-head fb-rec-head">
           <span class="sec-title">我的留言</span>
-          <span class="sec-more" id="fb-clear" hidden>清空记录</span>
+          <span class="sec-more" id="fb-clear" hidden role="button" tabindex="0">清空记录</span>
         </div>
         <div class="card" id="fb-list"></div>
       </div>
@@ -335,7 +372,7 @@
 
   <!-- 报告详情 -->
   <section class="screen sub" id="s-report" hidden>
-    <div class="nav"><span class="nav-back" data-back>‹</span><span class="nav-title">报告</span></div>
+    <div class="nav"><span class="nav-back" data-back role="button" tabindex="0" aria-label="返回"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-left" xlink:href="#i-left"></use></svg></span><span class="nav-title">报告</span></div>
     <div class="pad" id="report-body"></div>
   </section>
 
@@ -343,14 +380,14 @@
 
 <!-- 底部 tab -->
 <nav class="tabbar" id="tabbar">
-  <div class="tab on" data-tab="home"><span>首页</span></div>
-  <div class="tab" data-tab="todos"><span>待办</span></div>
-  <div class="tab" data-tab="reports"><span>报告</span></div>
-  <div class="tab" data-tab="me"><span>我的</span></div>
+  <div class="tab on" aria-current="page" data-tab="home" role="button" tabindex="0"><span class="tab-icon"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-home" xlink:href="#i-home"></use></svg></span><span>首页</span></div>
+  <div class="tab" data-tab="todos" role="button" tabindex="0"><span class="tab-icon"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-checklist" xlink:href="#i-checklist"></use></svg></span><span>待办</span></div>
+  <div class="tab" data-tab="reports" role="button" tabindex="0"><span class="tab-icon"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-description" xlink:href="#i-description"></use></svg></span><span>报告</span></div>
+  <div class="tab" data-tab="me" role="button" tabindex="0"><span class="tab-icon"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-person" xlink:href="#i-person"></use></svg></span><span>我的</span></div>
 </nav>
 
 <!-- 悬浮按钮 -->
-<div class="fab" id="fab">+</div>
+<div class="fab" id="fab" role="button" tabindex="0" aria-label="添加内容"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-add" xlink:href="#i-add"></use></svg></div>
 
 <!-- 发布面板 -->
 <div class="mask" id="mask" hidden></div>
@@ -358,42 +395,42 @@
   <div class="sheet-bar"></div>
   <div id="sheet-main">
     <div class="sheet-title">收到什么？</div>
-    <div class="sheet-item" id="pick-file">
-      <div class="sheet-ic">文</div>
+    <div class="sheet-item" id="pick-file" role="button" tabindex="0">
+      <div class="sheet-ic"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-upload" xlink:href="#i-upload"></use></svg></div>
       <div class="sheet-txt"><div class="sheet-name">文件</div><div class="sheet-desc">Word、Excel、PPT、PDF、文本</div></div>
     </div>
-    <div class="sheet-item" id="pick-image">
-      <div class="sheet-ic">图</div>
+    <div class="sheet-item" id="pick-image" role="button" tabindex="0">
+      <div class="sheet-ic"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-image" xlink:href="#i-image"></use></svg></div>
       <div class="sheet-txt"><div class="sheet-name">图片</div><div class="sheet-desc">报价单、合同照片、截图</div></div>
     </div>
-    <div class="sheet-item" id="pick-text">
-      <div class="sheet-ic">字</div>
+    <div class="sheet-item" id="pick-text" role="button" tabindex="0">
+      <div class="sheet-ic"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-article" xlink:href="#i-article"></use></svg></div>
       <div class="sheet-txt"><div class="sheet-name">一段文字</div><div class="sheet-desc">粘贴聊天记录、通知、条款</div></div>
     </div>
-    <div class="sheet-item" id="pick-video">
-      <div class="sheet-ic">影</div>
+    <div class="sheet-item" id="pick-video" role="button" tabindex="0">
+      <div class="sheet-ic"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-video" xlink:href="#i-video"></use></svg></div>
       <div class="sheet-txt"><div class="sheet-name">视频</div><div class="sheet-desc">会议录像、短视频，抽帧看内容</div></div>
     </div>
-    <div class="sheet-item" id="pick-link">
-      <div class="sheet-ic">链</div>
+    <div class="sheet-item" id="pick-link" role="button" tabindex="0">
+      <div class="sheet-ic"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-link" xlink:href="#i-link"></use></svg></div>
       <div class="sheet-txt"><div class="sheet-name">一个链接</div><div class="sheet-desc">文章、新闻、公告，粘网址就行</div></div>
     </div>
-    <div class="sheet-item" id="pick-todo">
-      <div class="sheet-ic">办</div>
+    <div class="sheet-item" id="pick-todo" role="button" tabindex="0">
+      <div class="sheet-ic"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-checklist" xlink:href="#i-checklist"></use></svg></div>
       <div class="sheet-txt"><div class="sheet-name">新建待办</div><div class="sheet-desc">手写一条，可设重复和重要</div></div>
     </div>
   </div>
   <div id="sheet-link" hidden>
     <div class="sheet-title">粘贴链接</div>
     <textarea class="textarea" id="link-input" rows="2" placeholder="https://..."></textarea>
-    <div class="sheet-paste" id="link-paste">从剪贴板读取</div>
-    <div class="btn btn-primary" id="submit-link" style="margin-top:14px">读取并总结</div>
+    <div class="sheet-paste" id="link-paste" role="button" tabindex="0">从剪贴板读取</div>
+    <div class="btn btn-primary" id="submit-link" style="margin-top:14px" role="button" tabindex="0">读取并总结</div>
     <div class="hint" style="margin-top:10px">只能读公开可访问的网页。需要登录、或者内容全靠脚本加载的页面，可能读不到正文。</div>
   </div>
   <div id="sheet-text" hidden>
     <div class="sheet-title">粘贴内容</div>
     <textarea class="textarea" id="text-input" placeholder="把要总结的文字粘进来"></textarea>
-    <div class="btn btn-primary" id="submit-text" style="margin-top:14px">开始总结</div>
+    <div class="btn btn-primary" id="submit-text" style="margin-top:14px" role="button" tabindex="0">开始总结</div>
   </div>
   <div id="sheet-todo" hidden>
     <div class="sheet-title">新建待办</div>
@@ -405,31 +442,32 @@
     <div class="af-row">
       <span class="af-lab">重复</span>
       <div class="chips" id="todo-repeat" style="margin:0">
-        <span class="chip on" data-repeat="none">不重复</span>
-        <span class="chip" data-repeat="daily">每天</span>
-        <span class="chip" data-repeat="weekly">每周</span>
-        <span class="chip" data-repeat="monthly">每月</span>
-        <span class="chip" data-repeat="workday">工作日</span>
+        <span class="chip on" data-repeat="none" role="button" tabindex="0"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-check" xlink:href="#i-check"></use></svg>不重复</span>
+        <span class="chip" data-repeat="daily" role="button" tabindex="0"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-check" xlink:href="#i-check"></use></svg>每天</span>
+        <span class="chip" data-repeat="weekly" role="button" tabindex="0"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-check" xlink:href="#i-check"></use></svg>每周</span>
+        <span class="chip" data-repeat="monthly" role="button" tabindex="0"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-check" xlink:href="#i-check"></use></svg>每月</span>
+        <span class="chip" data-repeat="workday" role="button" tabindex="0"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-check" xlink:href="#i-check"></use></svg>工作日</span>
       </div>
     </div>
     <div class="af-row">
       <span class="af-lab">重要</span>
       <div class="chips" id="todo-imp" style="margin:0">
-        <span class="chip on" data-imp="0">普通</span>
-        <span class="chip" data-imp="1">重要</span>
+        <span class="chip on" data-imp="0" role="button" tabindex="0"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-check" xlink:href="#i-check"></use></svg>普通</span>
+        <span class="chip" data-imp="1" role="button" tabindex="0"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-check" xlink:href="#i-check"></use></svg>重要</span>
       </div>
     </div>
-    <div class="btn btn-primary" id="todo-save" style="margin-top:14px">加进时间表</div>
+    <div class="btn btn-primary" id="todo-save" style="margin-top:14px" role="button" tabindex="0">加进时间表</div>
     <div class="hint" style="margin-top:10px">标成重要以后，到期当天上午 9:30 会弹闹钟提醒你。</div>
   </div>
-  <div class="sheet-cancel" id="sheet-cancel">取消</div>
+  <div class="sheet-cancel" id="sheet-cancel" role="button" tabindex="0">取消</div>
 </div>
 
 <!-- 加载遮罩 -->
 <div class="loading" id="loading" hidden>
   <div class="loading-card">
-    <div class="spinner"></div>
-    <div class="loading-text" id="loading-text">处理中…</div>
+    <svg class="ic spinner" aria-hidden="true" focusable="false"><use href="#i-spinner" xlink:href="#i-spinner"></use></svg>
+    <div class="loading-text" id="loading-text" role="status">处理中…</div>
+    <button type="button" class="text-btn loading-cancel" id="loading-cancel" hidden>取消</button>
   </div>
 </div>
 
@@ -437,16 +475,16 @@
 <input type="file" id="image-input" accept="image/*" hidden />
 <input type="file" id="video-input" accept="video/*" hidden />
 
-<div class="toast" id="toast" hidden></div>
+<div class="toast" id="toast" role="status" hidden></div>
 
 <!-- 长按多选时的批量操作条 -->
 <div class="selbar" id="selbar" hidden>
   <span class="sel-count" id="sel-count">已选 0 项</span>
-  <span class="sel-cancel" data-act="sel-cancel">取消</span>
+  <span class="sel-cancel" data-act="sel-cancel" role="button" tabindex="0">取消</span>
   <div class="sel-acts">
-    <span class="sel-act" data-act="sel-done">完成</span>
-    <span class="sel-act" data-act="sel-star">标重要</span>
-    <span class="sel-act danger" data-act="sel-del">删除</span>
+    <span class="sel-act" data-act="sel-done" role="button" tabindex="0">完成</span>
+    <span class="sel-act" data-act="sel-star" role="button" tabindex="0">标重要</span>
+    <span class="sel-act danger" data-act="sel-del" role="button" tabindex="0">删除</span>
   </div>
 </div>
 

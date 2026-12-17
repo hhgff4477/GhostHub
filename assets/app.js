@@ -151,16 +151,38 @@
     } catch (e) { /* 不支持就算了 */ }
   }
 
+  function icon(name) {
+    var ref = '#i-' + name;
+    return '<svg class="ic" aria-hidden="true" focusable="false"><use href="' + ref
+      + '" xlink:href="' + ref + '"></use></svg>';
+  }
+
+  function itemIcon(kind) {
+    var name = kind === 'image' ? 'image' : kind === 'video' ? 'video'
+      : kind === 'link' ? 'link' : kind === 'text' ? 'article' : 'description';
+    return '<span class="row-icon">' + icon(name) + '</span>';
+  }
+
+  function emptyIcon(name) {
+    return '<div class="empty-icon">' + icon(name) + '</div>';
+  }
+
   function toast(msg, opts) {
     var el = $('#toast');
     var o = opts || {};
-    el.textContent = msg;                       // 保持原来只写文本的语义
-    // 带上「撤销」这类按钮时，先把上一次的按钮清掉
-    var old = el.querySelector('.toast-btn');
-    if (old) el.removeChild(old);
-    el.classList.remove('has-action');
+    el.innerHTML = icon('info');
+    var message = document.createElement('span');
+    message.textContent = msg;
+    el.appendChild(message);
+    el.classList.remove('has-action', 'leaving');
     el.hidden = false;
     clearTimeout(toast._t);
+    clearTimeout(toast._exit);
+
+    function dismiss() {
+      el.classList.add('leaving');
+      toast._exit = setTimeout(function () { el.hidden = true; }, 200);
+    }
 
     if (o.action) {
       var btn = document.createElement('button');
@@ -174,17 +196,24 @@
       });
       el.appendChild(btn);
       el.classList.add('has-action');
-      toast._t = setTimeout(function () { el.hidden = true; }, o.ms || 5000);
+      toast._t = setTimeout(dismiss, o.ms || 5000);
       return;
     }
-    toast._t = setTimeout(function () { el.hidden = true; }, 2200);
+    toast._t = setTimeout(dismiss, 2200);
   }
 
-  function showLoading(text) {
+  var cancelLoading = null;
+
+  function showLoading(text, onCancel) {
+    cancelLoading = onCancel || null;
     $('#loading-text').textContent = text || '处理中…';
+    $('#loading-cancel').hidden = !cancelLoading;
     $('#loading').hidden = false;
   }
-  function hideLoading() { $('#loading').hidden = true; }
+  function hideLoading() {
+    cancelLoading = null;
+    $('#loading').hidden = true;
+  }
 
   /* ---------------- 存储 ---------------- */
   function load() {
@@ -320,7 +349,7 @@
   /* 调 AI。按偏好链依次尝试，成功返回结构化对象，全部失败抛错由调用方降级。 */
   var modelCache = null;
 
-  function askAI(input) {
+  function askAI(input, job) {
     if (!ui.cloud) return Promise.reject(new Error('AI 未就绪'));
 
     var ready = modelCache
@@ -383,27 +412,29 @@
         { role: 'user', content: userContent }
       ];
 
-      return tryChain(chain, 0, messages);
+      return tryChain(chain, 0, messages, job);
     });
   }
 
   /* 逐个模型试，前一个失败/超时就换下一个 */
-  function tryChain(chain, index, messages) {
+  function tryChain(chain, index, messages, job) {
+    if (job && job.cancelled) return Promise.reject(new Error('分析已取消'));
     if (index >= chain.length) {
       return Promise.reject(new Error('模型都没响应'));
     }
     var model = chain[index];
-    return runStream(model.id, messages).catch(function (err) {
+    return runStream(model.id, messages, job).catch(function (err) {
+      if (job && job.cancelled) throw err;
       var reason = (err && err.message) || '调用失败';
       if (index + 1 < chain.length) {
         // 换下一个模型再试
-        return tryChain(chain, index + 1, messages);
+        return tryChain(chain, index + 1, messages, job);
       }
       throw new Error(reason);
     });
   }
 
-  function runStream(modelId, messages) {
+  function runStream(modelId, messages, job) {
     return new Promise(function (resolve, reject) {
       var answer = '';
       var stream;
@@ -423,7 +454,15 @@
         if (settled) return;
         settled = true;
         clearTimeout(timer);
+        if (job) job.stopStream = null;
         if (err) reject(err); else resolve(value);
+      }
+
+      if (job) {
+        job.stopStream = function () {
+          finish(new Error('分析已取消'));
+          if (controller) controller.abort();
+        };
       }
 
       try {
@@ -920,15 +959,28 @@
     return item;
   }
 
-  function analyzeAndSave(meta, payload) {
-    showLoading(meta.loadingText || '正在分析…');
-    return askAI(payload)
+  function analyzeAndSave(meta, payload, restoreInput) {
+    var job = { cancelled: false, stopStream: null };
+    var waitForCancel = new Promise(function (resolve, reject) {
+      showLoading(meta.loadingText || '正在分析…', function () {
+        job.cancelled = true;
+        reject(new Error('分析已取消'));
+        if (job.stopStream) job.stopStream();
+      });
+    });
+    return Promise.race([askAI(payload, job), waitForCancel])
       .then(function (result) {
         hideLoading();
+        if (job.cancelled) return null;
         return persistItem(meta, result, false);
       })
       .catch(function (err) {
         hideLoading();
+        if (job.cancelled) {
+          if (restoreInput) restoreInput();
+          toast('分析已取消');
+          return null;
+        }
         var local = localAnalyze({
           text: payload.text || '',
           truncated: false
@@ -947,13 +999,13 @@
       });
   }
 
-  function handleText(text) {
+  function handleText(text, restoreInput) {
     var clean = String(text || '').trim();
     if (!clean) { toast('先粘贴内容'); return; }
     var title = clean.split(/[\n。]/)[0].slice(0, 18) || '一段文字';
     analyzeAndSave(
       { kind: 'text', title: title, source: '手动粘贴', sizeLabel: clean.length + ' 字', loadingText: '正在总结…' },
-      { kindLabel: '一段文字', title: title, text: clean }
+      { kindLabel: '一段文字', title: title, text: clean }, restoreInput
     ).then(function (item) {
       if (item) openItem(item.id);
     });
@@ -1324,7 +1376,7 @@
     return path + (path.indexOf('?') >= 0 ? '&' : '?') + 'sharecode=' + m[1];
   }
 
-  function handleLink(rawUrl) {
+  function handleLink(rawUrl, restoreInput) {
     var input = String(rawUrl || '').trim();
     if (!input) { toast('先粘贴链接'); return; }
 
@@ -1380,7 +1432,7 @@
               sizeLabel: data.videoUrl ? '可直接看视频' : '视频页',
               loadingText: data.videoUrl ? '正在看这个视频…' : '正在看封面和简介…'
             },
-            payload
+            payload, restoreInput
           );
         }
 
@@ -1404,7 +1456,7 @@
             sizeLabel: (data.chars || text.length) + ' 字',
             loadingText: '正在读这篇文章…'
           },
-          { kindLabel: '一篇网页文章', title: title.slice(0, 40), text: text }
+          { kindLabel: '一篇网页文章', title: title.slice(0, 40), text: text }, restoreInput
         );
       })
       .catch(function (err) {
@@ -1693,7 +1745,7 @@
         var extra = dtxt === null ? '' : ' · ' + daysText(dtxt);
         lines.push('<div class="morning-line' + (n.important ? ' imp' : '') + '">'
           + '<span class="ml-tag ' + cls + '">' + tag + '</span>'
-          + '<span class="ml-text">' + (n.important ? '<span class="ml-star">★</span>' : '') + esc(n.title) + '</span>'
+          + '<span class="ml-text">' + (n.important ? '<span class="ml-star">' + icon('star') + '</span>' : '') + esc(n.title) + '</span>'
           + '<span class="ml-when">' + (extra ? extra.replace(' · ', '') : '') + '</span></div>');
       });
     }
@@ -1771,8 +1823,8 @@
 
     var opts = {
       body: body,
-      icon: 'assets/icon-192.png',
-      badge: 'assets/icon-192.png',
+      icon: withSharecode('/assets/icon-192.png'),
+      badge: withSharecode('/assets/icon-192.png'),
       tag: 'guiji-morning',
       renotify: true
     };
@@ -2280,14 +2332,14 @@
 
     if (inNativeApp()) {
       $('#inst-sub').textContent = '你用的就是 APP 版';
-      box.innerHTML = '<div class="inst-ok">✓ 已经装在手机里了</div>'
+      box.innerHTML = '<div class="inst-ok">' + icon('check') + ' 已经装在手机里了</div>'
         + '<div class="inst-note">这个版本是独立安装的，不经过浏览器，早上会按你设的时间弹系统通知。</div>';
       return;
     }
 
     if (isStandalone()) {
       $('#inst-sub').textContent = '已经在 APP 模式里运行';
-      box.innerHTML = '<div class="inst-ok">✓ 已经装好了，现在就是 APP 的样子</div>'
+      box.innerHTML = '<div class="inst-ok">' + icon('check') + ' 已经装好了，现在就是 APP 的样子</div>'
         + '<div class="inst-note">从桌面图标启动时没有地址栏，看起来跟原生应用一样。'
         + '想重新装一次，先把它从桌面删掉再回来装。</div>';
       return;
@@ -2724,23 +2776,6 @@
   };
 
   /* ---------------- 渲染 ---------------- */
-  function renderSign() {
-    var chars = ['黄', '信', '号', '天', '下', '无', '敌'];
-    var sizes = [1.18, 0.92, 1.04, 0.86, 0.96, 0.9, 1.2];
-    var weights = [700, 500, 600, 400, 500, 400, 700];
-    var rotates = [-9, -5, -8, 5, -4, 6, -3];
-    var offsets = [-2, 2, -2, 0, 2, -1, 2];
-    var opacity = [0.95, 0.62, 0.82, 0.55, 0.7, 0.5, 0.93];
-
-    $('#sign-row').innerHTML = chars.map(function (c, i) {
-      var style = 'font-size:' + Math.round(13 * sizes[i]) + 'px;'
-        + 'font-weight:' + weights[i] + ';'
-        + 'opacity:' + opacity[i] + ';'
-        + 'transform:rotate(' + rotates[i] + 'deg) translateY(' + offsets[i] + 'px);';
-      return '<span class="sign-char" style="' + style + '">' + c + '</span>';
-    }).join('');
-  }
-
   function renderHome() {
     $('#today-label').textContent = todayLabel();
 
@@ -2756,11 +2791,15 @@
     $('#st-todo').textContent = openTodos.length;
     $('#st-due').textContent = dueSoon.length;
     $('#st-due').className = 'stat-num' + (dueSoon.length ? ' warn' : '');
+    $('#st-due').parentNode.classList.toggle('due', dueSoon.length > 0);
 
     var notice = $('#cloud-notice');
     if (ui.aiState.indexOf('不可用') === 0) {
       notice.hidden = false;
-      notice.textContent = 'AI 现在用不了（' + ui.aiState.replace('不可用（', '').replace('）', '') + '），新内容会用本地规则提取要点。';
+      notice.innerHTML = icon('info');
+      var message = document.createElement('span');
+      message.textContent = 'AI 现在用不了（' + ui.aiState.replace('不可用（', '').replace('）', '') + '），新内容会用本地规则提取要点。';
+      notice.appendChild(message);
     } else {
       notice.hidden = true;
     }
@@ -2769,7 +2808,7 @@
     var todayRows = [];
     openTodos.filter(function (t) { return !t.dueDate || t.dueDate <= day; }).slice(0, 3).forEach(function (t) {
       todayRows.push(
-        '<div class="row" data-act="toggle-todo" data-id="' + t.id + '">'
+        '<div class="row" role="button" tabindex="0" data-act="toggle-todo" data-id="' + t.id + '">'
         + '<div class="check"></div>'
         + '<div class="row-body"><div class="row-title">' + esc(t.title) + '</div>'
         + '<div class="row-meta">' + (t.dueDate ? shortDate(t.dueDate) + ' 到期' : '没有截止日') + '</div></div>'
@@ -2779,11 +2818,11 @@
     dueSoon.slice(0, 2).forEach(function (r) {
       var d = dayDiff(r.dueDate);
       todayRows.push(
-        '<div class="row" data-act="go" data-go="todos">'
+        '<div class="row" role="button" tabindex="0" data-act="go" data-go="todos">'
         + '<div class="dot ' + (d < 0 ? 'red' : 'amber') + '"></div>'
         + '<div class="row-body"><div class="row-title">' + esc(r.title) + '</div>'
         + '<div class="row-meta' + (d < 0 ? ' warn' : '') + '">' + shortDate(r.dueDate) + ' 到期 · ' + daysText(d) + '</div></div>'
-        + '<div class="row-chev">›</div></div>'
+        + '<div class="row-chev">' + icon('right') + '</div></div>'
       );
     });
 
@@ -2799,16 +2838,15 @@
     var recent = db.items.slice(0, 3);
     if (recent.length) {
       $('#recent-list').innerHTML = recent.map(function (i) {
-        var color = i.kind === 'image' ? 'amber' : i.kind === 'video' ? 'blue' : i.kind === 'text' ? '' : 'blue';
-        return '<div class="row" data-act="open-item" data-id="' + i.id + '">'
-          + '<div class="dot ' + color + '"></div>'
+        return '<div class="row" role="button" tabindex="0" data-act="open-item" data-id="' + i.id + '">'
+          + itemIcon(i.kind)
           + '<div class="row-body"><div class="row-title">' + esc(i.title) + '</div>'
           + '<div class="row-meta">' + relTime(i.createdAt) + ' · ' + esc((i.summary || '').slice(0, 22)) + '</div></div>'
-          + '<div class="row-chev">›</div></div>';
+          + '<div class="row-chev">' + icon('right') + '</div></div>';
       }).join('');
     } else {
       $('#recent-list').innerHTML =
-        '<div class="empty"><div class="empty-title">还没有内容</div>'
+        '<div class="empty">' + emptyIcon('inbox') + '<div class="empty-title">还没有内容</div>'
         + '<div class="empty-desc">点右下角的「+」，把文件、照片或者一段文字发进来。</div></div>';
     }
 
@@ -2820,35 +2858,17 @@
   function renderReports() {
     var list = $('#report-list');
     if (!db.reports.length) {
-      list.innerHTML = '<div class="empty"><div class="empty-title">还没有报告</div>'
+      list.innerHTML = '<div class="empty">' + emptyIcon('inbox') + '<div class="empty-title">还没有报告</div>'
         + '<div class="empty-desc">点上面的按钮，把今天的文件和待办汇总成一份。</div></div>';
       return;
     }
     list.innerHTML = db.reports.map(function (r) {
-      return '<div class="report-card" data-act="open-report" data-id="' + r.id + '">'
+      return '<div class="report-card" role="button" tabindex="0" data-act="open-report" data-id="' + r.id + '">'
         + '<div class="report-top"><div class="report-title">' + esc(r.title)
         + (r.unread ? '<span class="unread-dot"></span>' : '') + '</div>'
-        + '<div class="report-date">' + timeOf(r.createdAt) + '</div></div>'
+        + '<div class="report-date">' + esc(r.date || shortDate(todayStr(new Date(r.createdAt)))) + '</div></div>'
         + '<div class="report-lead">' + esc((r.body && r.body.headline) || '') + '</div></div>';
     }).join('');
-  }
-
-  function renderMe() {
-    $('#ai-state').textContent = ui.aiState;
-    $('#me-items').textContent = db.items.length + ' 条';
-    var mi = $('#me-install');
-    if (mi) {
-      var done = isStandalone() || inNativeApp();
-      mi.textContent = inNativeApp() ? 'APP 版' : (done ? '已装好' : '点这里');
-      mi.className = 'me-value ' + (done ? 'off' : 'on');
-    }
-    var rm = $('#me-remind');
-    if (rm) {
-      rm.textContent = db.settings.remindEnabled
-        ? '每天 ' + db.settings.remindAt
-        : '已关闭';
-      rm.className = 'me-value ' + (db.settings.remindEnabled ? 'on' : 'off');
-    }
   }
 
   /* ---------------- 闹钟 ---------------- */
@@ -2957,7 +2977,7 @@
     var fbv = $('#me-feedback');
     if (fbv) {
       var fn = fbRecords().length;
-      fbv.textContent = fn ? ('已留言 ' + fn + ' 条') : '写一句 ›';
+      fbv.textContent = fn ? ('已留言 ' + fn + ' 条') : '写一句';
       fbv.className = 'me-value ' + (fn ? 'on' : 'off');
     }
 
@@ -3061,7 +3081,7 @@
           + '<div class="alarm-meta"><b>' + esc(a.title || '待办提醒') + '</b> · ' + alarmRepeatText(a.days) + '</div>'
           + '</div>'
           + '<div class="sw' + (a.on ? ' on' : '') + '" data-act="alarm-toggle" data-id="' + a.id + '"></div>'
-          + '<div class="alarm-del" data-act="alarm-del" data-id="' + a.id + '">×</div>'
+          + '<div class="alarm-del" role="button" tabindex="0" data-act="alarm-del" data-id="' + a.id + '" aria-label="删除闹钟">' + icon('trash') + '</div>'
           + '</div>';
       }).join('');
     }
@@ -3169,16 +3189,15 @@
       return i.kind === ui.libFilter;
     });
     if (!items.length) {
-      list.innerHTML = '<div class="empty"><div class="empty-title">这里还没有内容</div></div>';
+      list.innerHTML = '<div class="empty">' + emptyIcon('inbox') + '<div class="empty-title">这里还没有内容</div></div>';
       return;
     }
     list.innerHTML = items.map(function (i) {
-      var color = i.kind === 'image' ? 'amber' : i.kind === 'text' ? '' : 'blue';
-      return '<div class="row" data-act="open-item" data-id="' + i.id + '">'
-        + '<div class="dot ' + color + '"></div>'
+      return '<div class="row" role="button" tabindex="0" data-act="open-item" data-id="' + i.id + '">'
+        + itemIcon(i.kind)
         + '<div class="row-body"><div class="row-title">' + esc(i.title) + '</div>'
         + '<div class="row-meta">' + relTime(i.createdAt) + ' · ' + (i.degraded ? '本地提取' : 'AI 分析') + '</div></div>'
-        + '<div class="row-chev">›</div></div>';
+        + '<div class="row-chev">' + icon('right') + '</div></div>';
     }).join('');
   }
 
@@ -3305,7 +3324,7 @@
       });
 
       if (!shown.length) {
-        html += '<div class="tl-empty"><div class="tl-empty-title">'
+        html += '<div class="tl-empty">' + emptyIcon('checklist') + '<div class="tl-empty-title">'
           + (f === 'overdue' ? '没有逾期的事' : (f === 'important' ? '还没有重要的事' : '没有待办'))
           + '</div><div class="tl-empty-desc">'
           + (f === 'overdue' ? '保持住。'
@@ -3320,7 +3339,7 @@
       var doneOpen = ui.doneExpanded || f === 'done';
       html += renderTlGroup('已完成', 'mute', done, false, true, doneOpen);
       if (f === 'done' && !done.length) {
-        html += '<div class="tl-empty"><div class="tl-empty-title">还没有完成的</div></div>';
+        html += '<div class="tl-empty">' + emptyIcon('checklist') + '<div class="tl-empty-title">还没有完成的</div></div>';
       }
     }
 
@@ -3367,17 +3386,17 @@
       // 左边三个操作按钮，左滑才露出来
       var actions = ''
         + '<div class="tl-actions">'
-        + '<div class="tl-act tl-act-done" data-act="tl-done" data-id="' + n.id + '" data-src="' + n.src + '">'
-        + '<span class="ta-ic">✓</span><span>完成</span></div>'
-        + '<div class="tl-act tl-act-star' + (n.important ? ' on' : '') + '" data-act="tl-star" data-id="' + n.id + '" data-src="' + n.src + '">'
-        + '<span class="ta-ic">★</span><span>' + (n.important ? '取消' : '重要') + '</span></div>'
-        + '<div class="tl-act tl-act-del" data-act="tl-del" data-id="' + n.id + '" data-src="' + n.src + '">'
-        + '<span class="ta-ic">×</span><span>删除</span></div>'
+        + '<div class="tl-act tl-act-done" role="button" tabindex="0" data-act="tl-done" data-id="' + n.id + '" data-src="' + n.src + '">'
+        + '<span class="ta-ic">' + icon('check') + '</span><span>完成</span></div>'
+        + '<div class="tl-act tl-act-star' + (n.important ? ' on' : '') + '" role="button" tabindex="0" data-act="tl-star" data-id="' + n.id + '" data-src="' + n.src + '">'
+        + '<span class="ta-ic">' + icon('star') + '</span><span>' + (n.important ? '取消' : '重要') + '</span></div>'
+        + '<div class="tl-act tl-act-del" role="button" tabindex="0" data-act="tl-del" data-id="' + n.id + '" data-src="' + n.src + '">'
+        + '<span class="ta-ic">' + icon('trash') + '</span><span>删除</span></div>'
         + '</div>';
 
       var tail = sel.on
         ? '<div class="tl-check"><div class="tl-pick' + (picked ? ' on' : '') + '"></div></div>'
-        : '<div class="tl-check" data-act="check-' + (n.src === 'due' ? 'due' : 'todo') + '"'
+        : '<div class="tl-check" role="button" tabindex="0" data-act="check-' + (n.src === 'due' ? 'due' : 'todo') + '"'
         + ' data-id="' + n.id + '" data-src="' + n.src + '">'
         + '<div class="check' + (n.done ? ' on' : '') + (n.important && !n.done ? ' imp' : '') + '"></div></div>';
 
@@ -3390,7 +3409,7 @@
         + '<div class="' + clsName + '" ' + act + '>'
         + '<div class="tl-rail">' + dateHtml + '</div>'
         + '<div class="tl-body">'
-        + '<div class="tl-title' + (n.done ? ' done' : '') + '">' + (n.important ? '<span class="tl-star">★</span>' : '') + esc(n.title) + '</div>'
+        + '<div class="tl-title' + (n.done ? ' done' : '') + '">' + (n.important ? '<span class="tl-star">' + icon('star') + '</span>' : '') + esc(n.title) + '</div>'
         + '<div class="tl-meta">' + meta.join(' · ') + (calBtn ? ' · ' + calBtn : '') + '</div>'
         + '</div>'
         + tail
@@ -3402,7 +3421,7 @@
       + (isDoneGroup ? ' data-act="toggle-done-group"' : '') + '>'
       + '<span class="tl-day ' + (cls || '') + '">' + title + '</span>'
       + '<span class="tl-count">' + list.length + ' 项</span>'
-      + (isDoneGroup ? '<span class="tl-chev">' + (expanded ? '▾' : '▸') + '</span>' : '')
+      + (isDoneGroup ? '<span class="tl-chev">' + icon(expanded ? 'down' : 'right') + '</span>' : '')
       + '</div>';
 
     return '<div class="tl-group' + (isDoneGroup ? ' tl-done-group' : '') + '">'
@@ -3591,7 +3610,7 @@
       toast(rec.title);
       try {
         if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-          new Notification(rec.title, { body: rec.body, icon: '/assets/icon-192.png' });
+          new Notification(rec.title, { body: rec.body, icon: withSharecode('/assets/icon-192.png') });
         }
       } catch (e) {}
     });
@@ -3610,16 +3629,16 @@
 
     if (item.url) {
       h += '<a class="src-link" href="' + esc(item.url) + '" target="_blank" rel="noopener noreferrer">'
-        + '打开原文 <span class="src-host">' + esc(item.url.replace(/^https?:\/\//, '').split('/')[0]) + '</span> ›</a>';
+        + '打开原文 <span class="src-host">' + esc(item.url.replace(/^https?:\/\//, '').split('/')[0]) + '</span>' + icon('right') + '</a>';
     }
 
     if (item.summary) {
-      h += '<div class="block"><div class="block-title">摘要</div>'
+      h += '<div class="block"><div class="block-title">' + icon('article') + '摘要</div>'
         + '<div class="summary-text">' + esc(item.summary) + '</div></div>';
     }
 
     if (item.seen && item.seen.length) {
-      h += '<div class="block"><div class="block-title">看到了什么</div><div class="card card-pad">';
+      h += '<div class="block"><div class="block-title">' + icon('image') + '看到了什么</div><div class="card card-pad">';
       item.seen.forEach(function (s, i) {
         h += '<div class="seen-row"><div class="seen-idx">' + (i + 1) + '</div>'
           + '<div class="seen-text">' + esc(s) + '</div></div>';
@@ -3628,7 +3647,7 @@
     }
 
     if (item.numbers && item.numbers.length) {
-      h += '<div class="block"><div class="block-title">关键数字</div><div class="card card-pad">';
+      h += '<div class="block"><div class="block-title">' + icon('description') + '关键数字</div><div class="card card-pad">';
       item.numbers.forEach(function (n) {
         h += '<div class="num-row"><div class="num-label">' + esc(n.label) + '</div>'
           + '<div class="num-value">' + esc(n.value) + '</div></div>';
@@ -3637,36 +3656,36 @@
     }
 
     if (item.risks && item.risks.length) {
-      h += '<div class="block"><div class="block-title">风险与注意</div><div class="card card-pad">';
+      h += '<div class="block"><div class="block-title">' + icon('warning') + '风险与注意</div><div class="card card-pad">';
       item.risks.forEach(function (r) {
         var cls = r.level === 'high' ? 'risk-high' : r.level === 'low' ? 'risk-low' : 'risk-medium';
-        h += '<div class="risk-row"><div class="risk-level ' + cls + '"></div>'
+        h += '<div class="risk-row"><div class="risk-level ' + cls + '">' + (r.level === 'high' ? '高' : r.level === 'low' ? '低' : '中') + '</div>'
           + '<div class="risk-text">' + esc(r.text) + '</div></div>';
       });
       h += '</div></div>';
     }
 
     if (item.todos && item.todos.length) {
-      h += '<div class="block"><div class="block-title">提取出的待办</div><div class="card card-pad">';
+      h += '<div class="block"><div class="block-title">' + icon('checklist') + '提取出的待办</div><div class="card card-pad">';
       item.todos.forEach(function (t) {
         h += '<div class="row"><div class="check"></div>'
           + '<div class="row-body"><div class="row-title">' + esc(t.title) + '</div>'
           + '<div class="row-meta">' + (t.dueDate ? shortDate(t.dueDate) + ' 到期' : '没有截止日') + '</div></div></div>';
       });
-      h += '<div class="mini-btn" data-act="item-ics" data-id="' + esc(item.id) + '">写进手机日历</div>';
+      h += '<div class="mini-btn" role="button" tabindex="0" data-act="item-ics" data-id="' + esc(item.id) + '">写进手机日历</div>';
       h += '</div></div>';
     }
 
     if (item.pdfText) {
       var cut = item.pdfChars && item.pdfChars > item.pdfText.length;
-      h += '<div class="block"><div class="block-title">原文节选</div>'
+      h += '<div class="block"><div class="block-title">' + icon('article') + '原文节选</div>'
         + '<div class="pdf-text">' + esc(item.pdfText)
         + (cut ? '\n\n…… 共 ' + item.pdfChars + ' 字，这里只放了开头 ' + item.pdfText.length + ' 字' : '')
         + '</div></div>';
     }
 
     if (item.dues && item.dues.length) {
-      h += '<div class="block"><div class="block-title">识别到的到期日（待确认）</div><div class="card card-pad">';
+      h += '<div class="block"><div class="block-title">' + icon('calendar') + '识别到的到期日（待确认）</div><div class="card card-pad">';
       item.dues.forEach(function (d) {
         h += '<div class="row"><div class="dot amber"></div>'
           + '<div class="row-body"><div class="row-title">' + esc(d.title) + '</div>'
@@ -3690,7 +3709,7 @@
     h += '<div class="item-meta">' + esc(body.headline || '') + '</div>';
 
     (body.sections || []).forEach(function (sec) {
-      h += '<div class="report-sec"><div class="report-sec-title">' + esc(sec.title) + '</div>';
+      h += '<div class="report-sec"><div class="report-sec-title">' + icon('description') + esc(sec.title) + '</div>';
       (sec.lines || []).forEach(function (line) {
         h += '<div class="report-li">' + esc(line) + '</div>';
       });
@@ -3698,7 +3717,7 @@
     });
 
     if (!(body.sections || []).length) {
-      h += '<div class="empty"><div class="empty-title">这一天没有要汇总的内容</div></div>';
+      h += '<div class="empty">' + emptyIcon('inbox') + '<div class="empty-title">这一天没有要汇总的内容</div></div>';
     }
 
     $('#report-body').innerHTML = h;
@@ -3748,6 +3767,7 @@
     if (send) {
       var ready = n > 0;
       send.classList.toggle('disabled', !ready);
+      send.setAttribute('aria-disabled', ready ? 'false' : 'true');
       send.textContent = ready ? '提交给开发者' : '先写点什么';
     }
     renderFeedbackList();
@@ -3761,7 +3781,7 @@
     if (clr) clr.hidden = list.length === 0;
 
     if (!list.length) {
-      box.innerHTML = '<div class="fb-empty">还没有留言。遇到的问题、想要的功能，都可以写。</div>';
+      box.innerHTML = '<div class="fb-empty">' + emptyIcon('mail') + '还没有留言。遇到的问题、想要的功能，都可以写。</div>';
       return;
     }
     box.innerHTML = list.slice(0, 8).map(function (r) {
@@ -3884,6 +3904,7 @@
   function showScreen(name, opts) {
     var isSub = opts && opts.sub;
     var from = opts && opts.from;
+    var changingScreen = ui.screen !== name;
     var target = $('#s-' + name);
     if (!target) return;
 
@@ -3901,35 +3922,30 @@
       tabbar.hidden = false;
       fab.hidden = name === 'me';
       $$('.tab').forEach(function (t) {
-        t.classList.toggle('on', t.getAttribute('data-tab') === name);
+        var current = t.getAttribute('data-tab') === name;
+        t.classList.toggle('on', current);
+        if (current) t.setAttribute('aria-current', 'page');
+        else t.removeAttribute('aria-current');
       });
       ui.tab = name;
     }
 
     window.scrollTo(0, 0);
-    if (from) playEnter(target, from);
+    if (changingScreen) playEnter(target, from);
   }
 
-  /* 新页面从侧边滑入。from='right' 表示从右边进来（用户向左滑） */
-  function playEnter(el, from) {
-    animating = true;
-    var off = from === 'right' ? 100 : -100;
-    el.style.transition = 'none';
-    el.style.transform = 'translateX(' + off + '%)';
-    el.style.opacity = '0.4';
+  function reducedMotion() {
+    return window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  }
 
-    void el.offsetWidth;   // 先让起始状态落地，否则不会有过渡
-
-    el.style.transition = 'transform .26s cubic-bezier(.32,.72,0,1), opacity .2s ease';
-    el.style.transform = '';
-    el.style.opacity = '';
-
+  function playEnter(el, lockGesture) {
+    if (reducedMotion()) return;
+    if (lockGesture) animating = true;
+    el.classList.add('screen-enter');
     setTimeout(function () {
-      el.style.transition = '';
-      el.style.transform = '';
-      el.style.opacity = '';
-      animating = false;
-    }, 280);
+      el.classList.remove('screen-enter');
+      if (lockGesture) animating = false;
+    }, 250);
   }
 
   function goBack() {
@@ -4061,7 +4077,9 @@
 
   function noSwipeTarget(node) {
     if (!node || !node.closest) return false;
-    return !!node.closest('input, textarea, select, video, iframe, #sheet, #mask, #loading');
+    var chips = node.closest('.chips');
+    return !!node.closest('input, textarea, select, video, iframe, #sheet, #mask, #loading')
+      || !!(chips && chips.scrollWidth > chips.clientWidth);
   }
 
   function gestureStart(x, y, node, pointerType) {
@@ -4449,6 +4467,25 @@
     switchTab(TAB_ORDER[next], step > 0 ? 'right' : 'left');
   }
 
+  function showPressWave(x, y, target) {
+    if (!target || !target.closest || reducedMotion()) return;
+    var control = target.closest('[role="button"], button, .tl-item, .mini-btn, .row[data-act]');
+    if (!control || control.matches(':disabled, .disabled, [aria-disabled="true"]')) return;
+    var box = control.getBoundingClientRect();
+    if (!box.width || !box.height) return;
+    var wave = document.createElement('span');
+    wave.className = 'press-wave';
+    wave.setAttribute('aria-hidden', 'true');
+    wave.style.setProperty('--wave-size', (Math.max(box.width, box.height) * 2) + 'px');
+    wave.style.setProperty('--wave-x', (x - box.left) + 'px');
+    wave.style.setProperty('--wave-y', (y - box.top) + 'px');
+    if (window.getComputedStyle(control).position === 'static') control.classList.add('press-host');
+    control.appendChild(wave);
+    setTimeout(function () {
+      if (wave.parentNode) wave.parentNode.removeChild(wave);
+    }, 200);
+  }
+
   function bindGestures() {
     measureVp();
     window.addEventListener('resize', measureVp);
@@ -4461,6 +4498,7 @@
     if (window.PointerEvent) {
       document.addEventListener('pointerdown', function (e) {
         if (e.pointerType === 'mouse' && e.button !== 0) return;
+        showPressWave(e.clientX, e.clientY, e.target);
         pressBegin(e.clientX, e.clientY, e.target);
         onDown(e.clientX, e.clientY, e.target, e.pointerType);
         if (gesture && e.pointerType === 'mouse' && e.cancelable) e.preventDefault();
@@ -4482,6 +4520,7 @@
       document.addEventListener('touchstart', function (e) {
         var ts = e.touches;
         if (!ts || ts.length !== 1) { gesture = null; pressCancel(); return; }
+        showPressWave(ts[0].clientX, ts[0].clientY, e.target);
         pressBegin(ts[0].clientX, ts[0].clientY, e.target);
         gestureStart(ts[0].clientX, ts[0].clientY, e.target, 'touch');
       }, { passive: true });
@@ -4541,6 +4580,18 @@
 
   /* ---------------- 事件 ---------------- */
   function bindEvents() {
+    $('#loading-cancel').addEventListener('click', function () {
+      if (cancelLoading) cancelLoading();
+    });
+
+    document.addEventListener('keydown', function (event) {
+      if (event.key !== 'Enter' && event.key !== ' ' && event.key !== 'Spacebar') return;
+      var control = event.target;
+      if (!control.matches || !control.matches('[role="button"][tabindex="0"]')) return;
+      event.preventDefault();
+      if (!event.repeat && !control.matches('.disabled, [aria-disabled="true"]')) control.click();
+    });
+
     // tab
     $$('.tab').forEach(function (t) {
       t.addEventListener('click', function () {
@@ -4950,17 +5001,27 @@
       hideClipBar();
       handleLink(url);
     });
+    function restoreSheetInput(mode, value) {
+      var input = $('#' + mode + '-input');
+      input.value = value;
+      $('#sheet-main').hidden = true;
+      $('#sheet-' + mode).hidden = false;
+      $('#sheet').hidden = false;
+      $('#mask').hidden = false;
+      input.focus();
+    }
+
     $('#submit-link').addEventListener('click', function () {
       var v = $('#link-input').value;
       closeSheet();
       $('#link-input').value = '';
-      handleLink(v);
+      handleLink(v, function () { restoreSheetInput('link', v); });
     });
     $('#submit-text').addEventListener('click', function () {
       var v = $('#text-input').value;
       closeSheet();
       $('#text-input').value = '';
-      handleText(v);
+      handleText(v, function () { restoreSheetInput('text', v); });
     });
 
     $('#file-input').addEventListener('change', function (e) {
@@ -5246,7 +5307,6 @@
   function boot() {
     load();
     initCloud();
-    renderSign();
     renderHome();
     renderReports();
     renderMe();
