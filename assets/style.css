@@ -1175,8 +1175,7 @@ body { line-height: 1.47; }
 }
 
 .icon-defs { position: absolute; pointer-events: none; }
-.brand-mark, .inst-icon { background: var(--primary-container); color: var(--on-primary-container); box-shadow: none; }
-.brand-mark { padding: 4px; }
+.brand-mark, .inst-icon { display: block; flex: none; background: var(--surface); box-shadow: none; }
 .sign-row { margin-top: 24px; letter-spacing: .08em; }
 .screen-enter { animation: enter var(--medium) var(--ease); }
 .tl-item { transition: transform var(--medium) var(--ease), background-color var(--fast) var(--ease); }

@@ -5271,6 +5271,10 @@
 
     var touch = document.querySelector('link[rel="apple-touch-icon"]');
     if (touch) touch.href = '/assets/icon-180.png?sharecode=' + m[1];
+    var iconPath = withSharecode('/assets/icon-96.png');
+    var favicon = document.querySelector('link[rel="icon"]');
+    if (favicon) favicon.href = iconPath;
+    $$('.brand-mark, .inst-icon').forEach(function (img) { img.src = iconPath; });
   }
 
   /* 首页点通知进来时，直接落到时间表 */

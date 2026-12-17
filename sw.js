@@ -2,7 +2,7 @@
    作用：1) 让页面能被「装到桌面」并弹系统通知；2) 断网时还能打开外壳。
    装的是网页，更新策略必须偏保守——宁可多走网络，也不能让用户看到旧脚本。 */
 
-const CACHE = 'guiji-shell-v4';
+const CACHE = 'guiji-shell-v5';
 const SHELL = [
   './',
   './index.html',
@@ -10,7 +10,8 @@ const SHELL = [
   './assets/sdk.js',
   './assets/jszip.min.js',
   './assets/icon-192.png',
-  './assets/icon-180.png'
+  './assets/icon-180.png',
+  './assets/icon-96.png'
 ];
 
 self.addEventListener('install', (event) => {
