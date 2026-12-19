@@ -28,3 +28,12 @@ data/
 
 # 邮箱授权码，绝不进仓库
 mail.config.json
+
+# 本地发布/预览辅助（不进仓库）
+.wbapp_*.genie
+.workbuddy/
+AGENTS.md
+ISSUES.md
+tools/preview.cjs
+tools/release.ps1
+release-backups/

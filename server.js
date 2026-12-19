@@ -1,4 +1,4 @@
-/* 鬼邮局 · 静态站点 + 链接读取接口
+/* GhostHub · 静态站点 + 链接读取接口
    为什么需要这个小服务：浏览器有同源策略，网页无法直接抓取别的网站（CORS）。
    放在服务端抓就没有这个限制。只依赖 Node 内置模块，不需要 npm install。 */
 
@@ -66,6 +66,7 @@ function fetchOnce(target, redirectsLeft, opts) {
         'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
         'Accept-Encoding': 'gzip, deflate, br'
       }, o.referer ? { 'Referer': o.referer } : {}),
+      signal: AbortSignal.timeout(FETCH_TIMEOUT),
       timeout: FETCH_TIMEOUT
     }, (res) => {
       const status = res.statusCode || 0
@@ -86,17 +87,15 @@ function fetchOnce(target, redirectsLeft, opts) {
       const chunks = []
       res.on('data', (c) => {
         total += c.length
-        if (total > MAX_BYTES) { req.destroy(); return }
+        if (total > MAX_BYTES) { req.destroy(new Error('页面过大')); return }
         chunks.push(c)
       })
-      res.on('end', () => {
+      res.on('end', async () => {
         let buf = Buffer.concat(chunks)
         const enc = String(res.headers['content-encoding'] || '').toLowerCase()
         try {
-          if (enc === 'gzip') buf = zlib.gunzipSync(buf)
-          else if (enc === 'deflate') buf = zlib.inflateSync(buf)
-          else if (enc === 'br') buf = zlib.brotliDecompressSync(buf)
-        } catch (e) { /* 解压失败就当没压缩 */ }
+          buf = await decompress(buf, enc, MAX_BYTES)
+        } catch (e) { return reject(new Error('网页解压失败或超出大小限制')) }
         resolve({
           status: status,
           finalUrl: target,
@@ -133,6 +132,7 @@ function fetchBinary(target, maxBytes, redirectsLeft) {
         'Accept-Encoding': 'gzip, deflate, br',
         'Referer': u.origin + '/'
       },
+      signal: AbortSignal.timeout(12000),
       timeout: 12000
     }, (res) => {
       const st = res.statusCode || 0
@@ -151,14 +151,12 @@ function fetchBinary(target, maxBytes, redirectsLeft) {
         if (total > maxBytes) { req.destroy(); return reject(new Error('封面太大')) }
         chunks.push(c)
       })
-      res.on('end', () => {
+      res.on('end', async () => {
         let buf = Buffer.concat(chunks)
         const enc = String(res.headers['content-encoding'] || '').toLowerCase()
         try {
-          if (enc === 'gzip') buf = zlib.gunzipSync(buf)
-          else if (enc === 'deflate') buf = zlib.inflateSync(buf)
-          else if (enc === 'br') buf = zlib.brotliDecompressSync(buf)
-        } catch (e) {}
+          buf = await decompress(buf, enc, maxBytes)
+        } catch (e) { return reject(new Error('封面解压失败或超出大小限制')) }
         resolve({ buffer: buf, contentType: String(res.headers['content-type'] || '') })
       })
       res.on('error', reject)
@@ -325,6 +323,10 @@ const FEEDBACK_FILE = path.join(FEEDBACK_DIR, 'feedback.jsonl')
 const MAIL_FILE = path.join(ROOT, 'mail.config.json')
 const MAIL_LOG = path.join(FEEDBACK_DIR, 'mail.log')
 const FB_HITS = new Map()
+setInterval(() => {
+  const cutoff = Date.now() - 3600e3
+  for (const [ip, hit] of FB_HITS) if (hit.t < cutoff) FB_HITS.delete(ip)
+}, 600000).unref()
 let MAIL_LAST = { at: 0, ok: null, error: '' }
 
 /* 授权码不进仓库：优先读 mail.config.json，其次读环境变量 GUJI_MAIL（JSON 串） */
@@ -403,17 +405,22 @@ function handleFeedback(req, res) {
   const chunks = []
   req.on('data', (d) => {
     size += d.length
-    if (size > 8192) { req.destroy(); return }
+    if (size > 8192) {
+      if (!res.headersSent) sendJSON(res, 413, {ok:false,error:'留言过长'})
+      return
+    }
     chunks.push(d)
   })
-  req.on('end', () => {
+  req.on('end', async () => {
+    if (size > 8192) return
     let body = {}
     try {
       body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}')
     } catch (e) {
       return sendJSON(res, 400, { ok: false, error: '格式不对' })
     }
-    const text = String(body.text || '').trim().slice(0, 2000)
+    if (!body || typeof body.text !== 'string') return sendJSON(res, 400, {ok:false,error:'留言格式无效'})
+    const text = body.text.trim().slice(0, 2000)
     if (text.length < 2) return sendJSON(res, 400, { ok: false, error: '内容太短' })
 
     const meta = (body.meta && typeof body.meta === 'object') ? body.meta : {}
@@ -421,13 +428,13 @@ function handleFeedback(req, res) {
       id: 'fb_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7),
       at: new Date().toISOString(),
       text,
-      ver: String(meta.ver || '').slice(0, 24),
-      ua: String(meta.ua || '').slice(0, 200),
-      from: String(meta.screen || '').slice(0, 24)
+      ver: (typeof meta.ver === 'string' ? meta.ver : '').slice(0, 24),
+      ua: (typeof meta.ua === 'string' ? meta.ua : '').slice(0, 200),
+      from: (typeof meta.screen === 'string' ? meta.screen : '').slice(0, 24)
     }
     try {
-      fs.mkdirSync(FEEDBACK_DIR, { recursive: true })
-      fs.appendFileSync(FEEDBACK_FILE, JSON.stringify(rec) + '\n', 'utf8')
+      await fs.promises.mkdir(FEEDBACK_DIR, { recursive: true })
+      await fs.promises.appendFile(FEEDBACK_FILE, JSON.stringify(rec) + '\n', 'utf8')
     } catch (e) {
       return sendJSON(res, 500, { ok: false, error: '存不下来' })
     }
@@ -449,7 +456,7 @@ function handleFeedback(req, res) {
     ].join('\n')
 
     sendMail(cfg, {
-      subject: '【鬼邮局留言】' + rec.text.slice(0, 18).replace(/\s+/g, ' '),
+      subject: '【GhostHub留言】' + rec.text.slice(0, 18).replace(/\s+/g, ' '),
       text: text2
     }, 7000).then(() => {
       MAIL_LAST = { at: Date.now(), ok: true, error: '' }
@@ -539,75 +546,177 @@ function serveManifest(reqUrl, res) {
 }
 
 /* ---------------- 静态文件 ---------------- */
-function serveStatic(reqUrl, res) {
-  let p
+const COMPRESSIBLE = new Set(['.html', '.js', '.css', '.json', '.svg', '.webmanifest'])
+const staticBodies = new Map()
+const {promisify} = require('node:util')
+const gzipAsync = promisify(zlib.gzip)
+const decoders = new Map([
+  ['gzip', promisify(zlib.gunzip)],
+  ['deflate', promisify(zlib.inflate)],
+  ['br', promisify(zlib.brotliDecompress)]
+])
+function decompress(bytes, encoding, maxOutputLength) {
+  const decode = decoders.get(encoding)
+  return decode ? decode(bytes, {maxOutputLength}) : bytes
+}
+const compressing = new Map()
+let homeTemplate
+
+// Cold requests for the same release share one read and compression task.
+function compressedAsset(file, version, body) {
+  const key = file + ':' + version
+  if (compressing.has(key)) return compressing.get(key)
+  const task = Promise.resolve(body || fs.promises.readFile(file))
+    .then(bytes => gzipAsync(bytes))
+    .then(bytes => {
+      if (staticBodies.size >= 24) staticBodies.delete(staticBodies.keys().next().value)
+      staticBodies.set(file, {version, body:bytes})
+      return bytes
+    }).finally(() => compressing.delete(key))
+  compressing.set(key, task)
+  return task
+}
+
+function renderHome(file, version, modified) {
+  // Recheck asset revisions shortly after deployment even if index.html was unchanged.
+  if (homeTemplate && homeTemplate.version === version && homeTemplate.until > Date.now()) {
+    return homeTemplate.task
+  }
+  const task = buildHome(file, version, modified)
+  homeTemplate = {version, task, until:Date.now()+1000}
+  task.catch(() => { if (homeTemplate.task === task) homeTemplate = null })
+  return task
+}
+
+
+async function buildHome(file, version, modified) {
+  const template = await fs.promises.readFile(file, 'utf8')
+  const assetPattern = /(assets\/[a-zA-Z0-9._-]+\.(?:js|css))(["'])/g
+  const assets = [...new Set(Array.from(template.matchAll(assetPattern), match => match[1]))]
+  const versions = new Map(await Promise.all(assets.map(async asset => {
+    const assetStat = await fs.promises.stat(path.join(ROOT, asset)).catch(() => null)
+    if (!assetStat) return [asset, '']
+    modified = Math.max(modified, assetStat.mtimeMs)
+    return [asset, fileVersion(assetStat)]
+  })))
+  const representation = [version, ...versions.values()].join('.')
+  const body = Buffer.from(template.replace(assetPattern, (ref, asset, quote) => {
+    const assetVersion = versions.get(asset)
+    return assetVersion ? asset + '?v=' + assetVersion + '&sharecode=' + encodeURIComponent(SHARE_CODE) + quote : ref
+  }))
+  return {representation, modified, body}
+}
+
+function fileVersion(st) {
+  return Math.floor(st.mtimeMs).toString(36) + '-' + st.size.toString(36)
+}
+
+function acceptsGzip(header) {
+  const encodings = new Map(String(header || '').toLowerCase().split(',').map(entry => {
+    const [name, ...params] = entry.trim().split(';')
+    const quality = params.map(p => p.trim()).find(p => p.startsWith('q='))
+    return [name.trim(), quality ? Number(quality.slice(2)) : 1]
+  }))
+  return (encodings.has('gzip') ? encodings.get('gzip') : encodings.get('*')) > 0
+}
+
+function serveStatic(req, res) {
+  let url, pathname
   try {
-    const u = new URL(reqUrl, 'http://localhost')
-    p = decodeURIComponent(u.pathname)
+    url = new URL(req.url, 'http://localhost')
+    pathname = decodeURIComponent(url.pathname)
   } catch (e) {
     res.writeHead(400); return res.end('bad request')
   }
-  if (p === '/' || p === '') p = '/index.html'
+  if (pathname === '/') pathname = '/index.html'
+  // Only public app resources belong on the static route.
+  if (!/^\/(?:index\.html|sw\.js|assets\/[\w.-]+\.(?:js|css|png|svg|jpg|webp)|download\/[\w.-]+\.apk)$/.test(pathname)) {
+    res.writeHead(404)
+    return res.end('Not found')
+  }
 
-  const file = path.join(ROOT, path.normalize(p).replace(/^(\.\.[\/\\])+/, ''))
-  if (!file.startsWith(ROOT)) { res.writeHead(403); return res.end('forbidden') }
-  // data/ 存的是用户留言，不能当静态资源读走
+  const file = path.join(ROOT, path.normalize(pathname).replace(/^(\.\.[\/\\])+/, ''))
+  if (!file.startsWith(ROOT + path.sep)) { res.writeHead(403); return res.end('forbidden') }
   if (file.startsWith(FEEDBACK_DIR + path.sep) || file === FEEDBACK_DIR) {
     res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' })
     return res.end('404 没有这个文件')
   }
 
-  fs.stat(file, (err, st) => {
+  fs.stat(file, async (err, st) => {
     if (err || !st.isFile()) {
       res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' })
       return res.end('404 没有这个文件')
     }
+
     const ext = path.extname(file).toLowerCase()
+    const compressible = COMPRESSIBLE.has(ext)
+    const gzip = compressible && acceptsGzip(req.headers['accept-encoding'])
+    const version = fileVersion(st)
+    const immutable = /^\/assets\/[^/]+\.(js|css)$/.test(pathname) && url.searchParams.get('v') === version
+    let modified = st.mtimeMs
+    let representation = version
+    let body
 
-    // 页面里的 js/css 自动带上版本号，避免「新页面配旧脚本」
-    if (ext === '.html') {
-      fs.readFile(file, 'utf8', (e2, text) => {
-        if (e2) { res.writeHead(500); return res.end('read error') }
-        const v = Math.floor(st.mtimeMs).toString(36)
-        const out = text
-          .replace(/(assets\/[a-zA-Z0-9._-]+\.(?:js|css))(["'])/g, '$1?v=' + v + '$2')
-          .replace(/__BUILD__/g, v)
-        const buf = Buffer.from(out, 'utf8')
-        res.writeHead(200, {
-          'Content-Type': MIME[ext],
-          'Content-Length': buf.length,
-          'Cache-Control': 'no-cache'
-        })
-        res.end(buf)
-      })
-      return
-    }
+    try {
+      if (ext === '.html') {
+        const page = await renderHome(file, version, modified)
+        body = page.body
+        representation = page.representation
+        modified = page.modified
+      }
 
-    const revalidate = ext === '.js' || ext === '.css' || ext === '.json' || ext === '.webmanifest'
-    const head = {
-      'Content-Type': MIME[ext] || 'application/octet-stream',
-      'Content-Length': st.size,
-      'Cache-Control': revalidate ? 'no-cache' : 'public, max-age=86400'
+      const head = {
+        'Content-Type': MIME[ext] || 'application/octet-stream',
+        'Cache-Control': immutable ? 'public, max-age=31536000, immutable' : 'no-cache',
+        'ETag': '"' + representation + (gzip ? '-gzip' : '') + '"',
+        'Last-Modified': new Date(modified).toUTCString()
+      }
+      if (compressible) head.Vary = 'Accept-Encoding'
+      if (gzip) head['Content-Encoding'] = 'gzip'
+      if (ext === '.apk') head['Content-Disposition'] = 'attachment; filename="' + path.basename(file).replace(/[^\w.-]/g, '_') + '"'
+
+      const etags = req.headers['if-none-match']
+      const since = Date.parse(req.headers['if-modified-since'])
+      if ((req.method === 'GET' || req.method === 'HEAD') && (etags
+        ? etags.split(',').some(tag => tag.trim() === '*' || tag.trim().replace(/^W\//, '') === head.ETag)
+        : Math.floor(modified / 1000) * 1000 <= since)) {
+        res.writeHead(304, head)
+        return res.end()
+      }
+
+      if (gzip) {
+        const cached = staticBodies.get(file)
+        if (cached && cached.version === representation) {
+          body = cached.body
+        } else {
+          body = await compressedAsset(file, representation, body)
+        }
+      }
+      head['Content-Length'] = body ? body.length : st.size
+      res.writeHead(200, head)
+      if (req.method === 'HEAD') return res.end()
+      if (body) return res.end(body)
+      const stream = fs.createReadStream(file)
+      stream.on('error', () => res.destroy())
+      res.once('close', () => stream.destroy())
+      stream.pipe(res)
+    } catch (e) {
+      if (res.headersSent) return res.destroy()
+      res.writeHead(500); res.end('read error')
     }
-    // 安装包要触发下载，别在浏览器里当页面打开
-    if (ext === '.apk') head['Content-Disposition'] = 'attachment; filename="guiji-1.6.apk"'
-    res.writeHead(200, head)
-    fs.createReadStream(file).pipe(res)
   })
 }
-
-/* ---------------- 启动 ---------------- */
 
 /* ---------------- 应用内更新 ---------------- */
 /* 发新版只要改这一段：文件名、版本号、更新说明 */
 const APP_RELEASE = {
-  versionCode: 7,
-  versionName: '1.6',
-  file: 'download/guiji-1.6.apk',
+  versionCode: 34,
+  versionName: '4.3',
+  file: 'download/GhostHub-4.3.apk',
   notes: [
-    '加日历修好了：一键直接写进手机日历，不用再导文件',
-    '修复点「加日历」和点行没反应的问题',
-    '返回手势改成右滑（任何位置都能滑）'
+    '新增文件工坊，支持 Word、PDF、图片与 ZIP 处理以及系统保存和分享',
+    '自动匹配应用内搜索、检测系统搜索入口，支持测试和切换搜索方式',
+    '1.7 至 2.0 可覆盖升级。1.6 及更早版本签名不同，卸载会清除本机数据，请先保留重要内容'
   ],
   minSupported: 0
 }
@@ -629,7 +738,146 @@ function handleAppVersion(reqUrl, res) {
   })
 }
 
-const server = http.createServer((req, res) => {
+const AI_ENDPOINTS = new Map([
+  ['ark', 'https://ark.cn-beijing.volces.com/api/v3/chat/completions'],
+  ['xai', 'https://api.x.ai/v1/chat/completions'],
+  ['qwen', 'https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions'],
+  ['qwen-sg', 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1/chat/completions'],
+  ['deepseek', 'https://api.deepseek.com/chat/completions'],
+  ['openai', 'https://api.openai.com/v1/chat/completions']
+])
+
+async function readLimited(response, maximum) {
+  const chunks = []
+  let bytes = 0
+  for await (const chunk of response.body) {
+    bytes += chunk.length
+    if (bytes > maximum) throw new Error('Response too large')
+    chunks.push(chunk)
+  }
+  return Buffer.concat(chunks)
+}
+
+function upstreamSignal(res, timeout) {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), timeout)
+  res.once('close', () => {
+    clearTimeout(timer)
+    controller.abort()
+  })
+  if (res.destroyed) controller.abort()
+  return controller.signal
+}
+
+async function forwardAi(req, res) {
+  if (req.method !== 'POST') return sendJSON(res, 405, { error: '需要 POST 请求' })
+  try {
+    const chunks = []
+    let size = 0
+    for await (const chunk of req.iterator({ destroyOnReturn: false })) {
+      size += chunk.length
+      if (size > 12 * 1024 * 1024) {
+        req.resume()
+        return sendJSON(res, 413, { error: '材料超过 12 MB' })
+      }
+      chunks.push(chunk)
+    }
+    let input
+    try { input = JSON.parse(Buffer.concat(chunks).toString('utf8')) } catch {
+      return sendJSON(res, 400, { error: '请求格式无效' })
+    }
+    const url = input && AI_ENDPOINTS.get(input.provider)
+    if (!url || typeof input.key !== 'string' || !/^[!-~]{1,512}$/.test(input.key) ||
+        typeof input.model !== 'string' || !/^[A-Za-z0-9_.:/-]{1,120}$/.test(input.model) ||
+        !Array.isArray(input.messages) || input.messages.length !== 2) {
+      return sendJSON(res, 400, { error: '请检查供应商、模型和 API Key' })
+    }
+    const body = { model: input.model, messages: input.messages, stream: false }
+    if (input.provider === 'deepseek') body.thinking = { type: 'disabled' }
+    const response = await fetch(url, {
+      method: 'POST', redirect: 'error', signal: upstreamSignal(res, 38000),
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + input.key },
+      body: JSON.stringify(body)
+    })
+    if (!response.ok) {
+      if (response.body) await response.body.cancel()
+      const status = [400, 401, 403, 404, 429].includes(response.status) ? response.status : 502
+      return sendJSON(res, status, { error: '供应商请求失败' })
+    }
+    const data = JSON.parse((await readLimited(response, 4*1024*1024)).toString('utf8'))
+    const content = data.choices?.[0]?.message?.content
+    if (typeof content !== 'string') return sendJSON(res, 502, { error: '模型没有返回文本' })
+    return sendJSON(res, 200, { content })
+  } catch {
+    if (!res.headersSent) sendJSON(res, 502, { error: '模型连接失败' })
+  }
+}
+
+async function workshopConvert(req, res) {
+  const ext = new URL(req.url, 'http://localhost').searchParams.get('ext')
+  if (req.method !== 'POST' || !/^(pdf|docx?)$/.test(ext)) return sendJSON(res, 400, {ok:false})
+  const reverse = ext === 'pdf'
+  const service = reverse ? process.env.PDF2DOCX_URL : process.env.GOTENBERG_URL
+  if (!service) return sendJSON(res, 503, {ok:false})
+  try {
+    const chunks = []
+    let bytes = 0
+    for await (const chunk of req.iterator({destroyOnReturn:false})) {
+      bytes += chunk.length
+      if (bytes > 48 * 1024 * 1024) {
+        req.resume()
+        return sendJSON(res, 413, {ok:false})
+      }
+      chunks.push(chunk)
+    }
+    const body = new FormData()
+    body.append('files', new Blob(chunks), 'input.' + ext)
+    const path = reverse ? '/convert' : '/forms/libreoffice/convert'
+    const response = await fetch(new URL(path, service), {
+      method:'POST', body, redirect:'error', signal:upstreamSignal(res, 90000)
+    })
+    if (!response.ok) {
+      if (response.body) await response.body.cancel()
+      throw new Error('Conversion failed')
+    }
+    const output = await readLimited(response, 64*1024*1024)
+    const magic = reverse ? 'PK' : '%PDF-'
+    if (!output.subarray(0, magic.length).equals(Buffer.from(magic))) throw new Error('Invalid output')
+    res.writeHead(200, {'Cache-Control':'no-store', 'Content-Type':reverse ?
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document' : 'application/pdf'})
+    res.end(output)
+  } catch (error) {
+    sendJSON(res, 502, {ok:false})
+  }
+}
+
+// Keep heavy jobs from exhausting the memory needed for page loads.
+const pools = new Map([
+  ['/api/workshop', {active:0, max:2}],
+  ['/api/ai/chat', {active:0, max:6}],
+  ['/api/link', {active:0, max:16}]
+])
+const server = http.createServer({headersTimeout:30000, requestTimeout:120000}, (req, res) => {
+  const route = (req.url || '/').split('?')[0]
+  const pool = pools.get(route)
+  if (pool && req.method !== 'OPTIONS') {
+    if (pool.active >= pool.max) {
+      req.resume()
+      res.setHeader('Retry-After','3')
+      return sendJSON(res, 429, {ok:false,error:'服务繁忙，请稍后重试'})
+    }
+    pool.active++
+    res.once('close', () => { pool.active-- })
+  }
+  req.on('error', () => res.destroy())
+  res.on('error', () => res.destroy())
+  dispatch(req,res).catch(() => {
+    if (res.headersSent || res.destroyed) return res.destroy()
+    sendJSON(res, 500, {ok:false,error:'处理失败，请稍后重试'})
+  })
+})
+
+async function dispatch(req,res) {
   const u = req.url || '/'
 
   if (req.method === 'OPTIONS') {
@@ -641,17 +889,22 @@ const server = http.createServer((req, res) => {
     return res.end()
   }
 
+  if (u.split('?')[0] === '/api/ai/chat') return forwardAi(req, res)
   if (u.indexOf('/api/app-version') === 0) return handleAppVersion(u, res)
   if (u.indexOf('/api/feedback') === 0) return handleFeedback(req, res)
-  if (u.indexOf('/api/link') === 0) return handleLink(u, res)
+  if (u.split('?')[0] === '/api/link') return handleLink(u, res)
+  if (u.split('?')[0] === '/api/workshop/status') {
+    return sendJSON(res, 200, {office:!!process.env.GOTENBERG_URL, pdf:!!process.env.PDF2DOCX_URL})
+  }
+  if (u.split('?')[0] === '/api/workshop') return workshopConvert(req, res)
   if (u.indexOf('/api/health') === 0) return sendJSON(res, 200, { ok: true, ts: Date.now() })
   // 网关对静态扩展名的请求可能不转发查询串，所以动态清单走 /api/ 前缀
   if (u.indexOf('/api/manifest') === 0) return serveManifest(u, res)
   if (u.indexOf('/manifest.json') === 0) return serveManifest(u, res)
 
-  serveStatic(u, res)
-})
+  serveStatic(req, res)
+}
 
-server.listen(PORT, '0.0.0.0', () => {
-  console.log('鬼邮局 on ' + PORT)
+server.listen(PORT, process.env.GHOSTHUB_BIND || '0.0.0.0', () => {
+  console.log('GhostHub on ' + PORT)
 })

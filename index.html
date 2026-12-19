@@ -5,39 +5,33 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-<meta name="apple-mobile-web-app-title" content="鬼邮局" />
+<meta name="apple-mobile-web-app-title" content="GhostHub" />
 <meta name="theme-color" content="#F8F9FA" />
 <meta name="format-detection" content="telephone=no" />
-<title>鬼邮局</title>
-<meta name="build" content="__BUILD__" />
+<title>GhostHub</title>
 <link rel="manifest" href="/api/manifest?sharecode=GT7GTQCHUK" />
-
-<!-- 换版本时清掉旧 Service Worker，防止「新页面配旧脚本」把自己锁死 -->
-<script>
-(function () {
-  try {
-    var meta = document.querySelector('meta[name="build"]');
-    var b = meta ? meta.getAttribute('content') : '';
-    if (!b || b === '__BUILD__') return;
-    var seen = localStorage.getItem('guiji_build');
-    if (seen === b) return;
-    localStorage.setItem('guiji_build', b);
-
-    if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
-      navigator.serviceWorker.getRegistrations().then(function (rs) {
-        return Promise.all(rs.map(function (r) { return r.unregister(); }));
-      }).then(function () {
-        location.reload();
-      }).catch(function () {});
-    }
-  } catch (e) {}
-})();
-</script>
 <link rel="apple-touch-icon" href="/assets/icon-180.png?sharecode=GT7GTQCHUK" />
 <link rel="icon" type="image/png" sizes="96x96" href="/assets/icon-96.png?sharecode=GT7GTQCHUK" />
 <link rel="stylesheet" href="assets/style.css" />
+<script defer src="assets/app.js"></script>
 </head>
 <body>
+<div id="startup-retry" hidden role="status" style="position:fixed;inset:auto 16px 15%;z-index:99999;padding:16px;background:#fff;color:#202124;border-radius:16px;box-shadow:0 2px 20px #0003">
+  页面加载较慢，请检查网络。
+  <button type="button" style="min-height:44px;padding:0 16px;border:0;border-radius:22px;background:#1769cf;color:white" onclick="location.reload()">重新加载</button>
+</div>
+<script>
+(function () {
+  var panel = document.getElementById('startup-retry');
+  var timer = setTimeout(function () {
+    if (!window.__guiji) panel.hidden = false;
+  }, 12000);
+  window.addEventListener('load', function () {
+    clearTimeout(timer);
+    panel.hidden = !!window.__guiji;
+  });
+})();
+</script>
 <!-- 本地图标共用符号，不发起网络请求 -->
 <svg class="icon-defs" width="0" height="0" aria-hidden="true" focusable="false" xmlns:xlink="http://www.w3.org/1999/xlink">
   <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 10l9-7 9 7v10H3z M9 20v-7h6v7"/></symbol>
@@ -72,6 +66,13 @@
   <symbol id="i-calendar" viewBox="0 0 24 24"><path d="M3 6h18v15H3z M7 3v5m10-5v5M3 10h18"/></symbol>
   <symbol id="i-inbox" viewBox="0 0 24 24"><path d="M3 14l3-9h12l3 9v5H3z M3 14h5l2 2h4l2-2h5"/></symbol>
   <symbol id="i-spinner" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 1-9 9"/></symbol>
+  <symbol id="i-grid" viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></symbol>
+  <symbol id="i-spark" viewBox="0 0 24 24"><path d="M10 3c0 6-3 9-8 9 5 0 8 3 8 9 0-6 3-9 8-9-5 0-8-3-8-9zM19 2v6m-3-3h6"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><path d="M18 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0zm-2 5 5 6"/></symbol>
+  <symbol id="i-wallet" viewBox="0 0 24 24"><path d="M4 7h16v13H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2l13-2v4m3 5h-6v4h6"/></symbol>
+  <symbol id="i-focus" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18zm0 4a5 5 0 1 1 0 10 5 5 0 0 1 0-10zm0 5h.01"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 5h7l2 3h9v12H3z"/></symbol>
+  <symbol id="i-text" viewBox="0 0 24 24"><path d="M3 7V4h18v3M12 4v16m-4 0h8"/></symbol>
 </svg>
 
 
@@ -82,11 +83,12 @@
     <div class="pad">
       <div class="hero">
         <div class="hero-top">
-          <img class="brand-mark" src="/assets/icon-96.png?sharecode=GT7GTQCHUK" alt="" width="28" height="28" />
+          <img class="brand-mark" src="assets/icon-96.png?sharecode=GT7GTQCHUK" alt="" width="28" height="28" />
           <div>
-            <div class="brand">鬼邮局</div>
+            <div class="brand">GhostHub</div>
             <div class="brand-sub" id="today-label">—</div>
           </div>
+          <button class="icon-action" data-module="models" aria-label="分析引擎设置"><svg class="ic" aria-hidden="true"><use href="#i-settings"></use></svg></button>
         </div>
       </div>
 
@@ -132,6 +134,20 @@
 
       <div class="notice" id="cloud-notice" hidden></div>
 
+      <div class="portal-head">
+        <button class="portal-search" data-module="lookup"><svg class="ic" aria-hidden="true"><use href="#i-search"></use></svg>跨平台搜索</button>
+        <button class="link-button" data-module="launchers">管理入口</button>
+      </div>
+      <div id="portal-grid" class="portal-grid" aria-label="我的应用"></div>
+      <button id="portal-more" hidden class="link-button" aria-controls="portal-grid" aria-expanded="false"></button>
+      <section id="space-home" aria-label="我的收藏"></section>
+      <section class="capture">
+        <button class="capture-main" data-module="text"><svg class="ic" aria-hidden="true"><use href="#i-spark"></use></svg><span>总结文字，提取待办</span><svg class="ic" aria-hidden="true"><use href="#i-right"></use></svg></button>
+        <div class="capture-actions" id="capture-actions"></div>
+      </section>
+      <div class="sec-head workspace-head"><span class="sec-title">常用功能</span><button class="link-button" id="home-pins">自定义</button><button class="link-button" data-module="apps">全部应用 <svg class="ic" aria-hidden="true"><use href="#i-right"></use></svg></button></div>
+      <div class="quick-grid" id="quick-grid"></div>
+      <div class="sec-head workspace-head"><span class="sec-title">今日概览</span></div>
       <div class="stats-row">
         <div class="stat-box"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-inbox" xlink:href="#i-inbox"></use></svg><div class="stat-num" id="st-new">0</div><div class="stat-lab">今日新增</div></div>
         <div class="stat-box"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-checklist" xlink:href="#i-checklist"></use></svg><div class="stat-num" id="st-todo">0</div><div class="stat-lab">待办</div></div>
@@ -150,10 +166,25 @@
     </div>
   </section>
 
-  <!-- 报告 -->
-  <section class="screen" id="s-reports" hidden>
+  <section class="screen" id="s-apps" hidden>
     <div class="pad">
-      <div class="hero"><div class="brand">报告</div><div class="brand-sub">把一天里处理过的事，汇成一页</div></div>
+      <div class="hero apps-header"><div class="brand">应用中心</div>
+        <button class="link-button" id="manage-pins" aria-expanded="false" aria-controls="pin-editor">管理常用</button>
+      </div>
+      <div class="tool-card" id="pin-editor" hidden></div>
+      <label class="module-search"><svg class="ic" aria-hidden="true"><use href="#i-search"></use></svg><input id="module-search" type="search" placeholder="搜索应用或功能" aria-label="搜索应用或功能"></label>
+      <div class="chips module-filters" id="module-filters"></div>
+      <div id="module-list"></div>
+    </div>
+  </section>
+  <section class="screen sub" id="s-tool" hidden>
+    <div class="nav"><button class="nav-back" data-back aria-label="返回"><svg class="ic" aria-hidden="true"><use href="#i-left"></use></svg></button><span class="nav-title" id="tool-title"></span><button id="manage-search" class="link-button" hidden>管理</button></div>
+    <div class="pad" id="tool-body"></div>
+  </section>
+  <!-- 报告 -->
+  <section class="screen sub" id="s-reports" hidden>
+    <div class="nav"><button class="nav-back" data-back aria-label="返回"><svg class="ic" aria-hidden="true"><use href="#i-left"></use></svg></button><span class="nav-title">报告</span></div>
+    <div class="pad">
       <div class="btn btn-primary" id="gen-report" style="margin:20px 0 22px" role="button" tabindex="0">生成今天的报告</div>
       <div id="report-list"></div>
     </div>
@@ -164,7 +195,10 @@
     <div class="pad">
       <div class="hero"><div class="brand">我的</div><div class="brand-sub">数据存在这台手机上</div></div>
       <div class="card card-pad">
-        <div class="me-row"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-info" xlink:href="#i-info"></use></svg><span class="me-label">AI 分析</span><span class="me-value" id="ai-state">检测中…</span></div>
+        <button class="me-row engine-row" data-go="todos"><svg class="ic"><use href="#i-calendar"></use></svg><span class="me-label">计划</span><svg class="ic"><use href="#i-right"></use></svg></button>
+        <button class="me-row engine-row" data-module="space"><svg class="ic" aria-hidden="true"><use href="#i-star"></use></svg><span class="me-label">我的收藏</span><span class="me-value" id="space-count">0 项</span><svg class="ic" aria-hidden="true"><use href="#i-right"></use></svg></button>
+        <button class="me-row engine-row" data-module="launchers"><svg class="ic" aria-hidden="true"><use href="#i-grid"></use></svg><span class="me-label">管理应用入口</span><span class="me-value">排序与添加网址</span><svg class="ic" aria-hidden="true"><use href="#i-right"></use></svg></button>
+        <button class="me-row engine-row" data-module="models"><svg class="ic" aria-hidden="true"><use href="#i-spark"></use></svg><span class="me-label">分析引擎</span><span class="me-value" id="ai-state"></span><svg class="ic" aria-hidden="true"><use href="#i-right"></use></svg></button>
         <div class="me-row"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-inbox" xlink:href="#i-inbox"></use></svg><span class="me-label">已处理内容</span><span class="me-value" id="me-items">0 条</span></div>
         <div class="me-row" id="ver-row"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-description" xlink:href="#i-description"></use></svg><span class="me-label">网页版本</span><span class="me-value" id="me-ver">—</span></div>
         <div class="me-row" id="upd-row" role="button" tabindex="0"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-refresh" xlink:href="#i-refresh"></use></svg><span class="me-label">APP 版本</span><span class="me-value" id="me-app-ver">—</span><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-right" xlink:href="#i-right"></use></svg></div>
@@ -174,19 +208,21 @@
       <div class="card card-pad" style="margin-top:14px">
         <div class="me-row" data-go="install" role="button" tabindex="0"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-download" xlink:href="#i-download"></use></svg><span class="me-label">装到手机桌面</span><span class="me-value on" id="me-install">点这里</span><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-right" xlink:href="#i-right"></use></svg></div>
         <div class="me-row" data-go="remind" role="button" tabindex="0"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-bell" xlink:href="#i-bell"></use></svg><span class="me-label">闹钟</span><span class="me-value" id="me-remind">07:30</span><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-right" xlink:href="#i-right"></use></svg></div>
-        <div class="me-row me-switch" id="swipe-row" role="button" tabindex="0"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-left" xlink:href="#i-left"></use></svg><span class="me-label">右滑返回上一级</span><span class="me-value on" id="swipe-val">已开启</span></div>
+        <button class="me-row engine-row clock-import" type="button"><svg class="ic" aria-hidden="true"><use href="#i-clock"></use></svg><span class="me-label">导入手机闹钟</span><span class="me-value on clock-count">一键导入</span></button>
+        <div class="hint clock-status" role="status"></div>
+        <div class="me-row me-switch" id="swipe-row" role="button" tabindex="0"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-left" xlink:href="#i-left"></use></svg><span class="me-label">应用内右滑返回</span><span class="me-value on" id="swipe-val">已开启</span></div>
         <div class="me-row me-switch" id="swipe-tabs-row" role="button" tabindex="0"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-right" xlink:href="#i-right"></use></svg><span class="me-label">左右滑动切换板块</span><span class="me-value on" id="swipe-tabs-val">已开启</span></div>
         <div class="me-row" data-go="feedback" role="button" tabindex="0"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-mail" xlink:href="#i-mail"></use></svg><span class="me-label">给开发者留言</span><span class="me-value" id="me-feedback">写一句</span><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-right" xlink:href="#i-right"></use></svg></div>
         <div class="me-row" id="clear-row" role="button" tabindex="0"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-trash" xlink:href="#i-trash"></use></svg><span class="me-label">清空本机数据</span><span class="me-value">谨慎</span></div>
       </div>
       <div class="hint" style="margin-top:12px">
-        手势说明：在子页面里，从屏幕下方靠左的位置向右滑，返回上一级；在首页/待办/报告/我的之间，任意位置左右滑可切换板块，滑到一半就会看到下一页。电脑上可用 ← → 键切换。
+        左右滑动可切换工作台、应用、文件工坊和我的。子页面支持右滑返回，安卓也可使用系统返回手势。
       </div>
       <div class="hint" style="margin-top:18px">群文件不会被自动抓取——微信不开放这个接口。你在群里转发文件，或者在「+」里选择文件，才会进来。</div>
       <div class="hint" style="margin-top:12px">
         从微信发内容进来的三种办法：<br />
         ① 复制链接，切回这里，首页顶部会自动冒出「剪贴板里有链接」；<br />
-        ② 安卓：把本页「添加到主屏幕」，之后在别的 App 的分享面板里能直接选「鬼邮局」；<br />
+        ② 安卓：把本页「添加到主屏幕」，之后在别的 App 的分享面板里能直接选「GhostHub」；<br />
         ③ iPhone：用「快捷指令」建一个接收网址、打开本页并带上 <b>?u=</b> 的动作，就能出现在微信的分享菜单里。
       </div>
       <div class="sign-row hint" id="sign-row"><span class="sign-char">黄</span><span class="sign-char">信</span><span class="sign-char">号</span><span class="sign-char">天</span><span class="sign-char">下</span><span class="sign-char">无</span><span class="sign-char">敌</span></div>
@@ -203,6 +239,7 @@
   <section class="screen sub" id="s-library" hidden>
     <div class="nav"><span class="nav-back" data-back role="button" tabindex="0" aria-label="返回"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-left" xlink:href="#i-left"></use></svg></span><span class="nav-title">全部内容</span></div>
     <div class="pad">
+      <label class="module-search"><svg class="ic" aria-hidden="true"><use href="#i-search"></use></svg><input id="library-search" type="search" placeholder="搜索标题或摘要" aria-label="搜索标题或摘要"></label>
       <div class="chips" id="lib-filter">
         <span class="chip on" data-kind="all" role="button" tabindex="0"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-check" xlink:href="#i-check"></use></svg>全部</span>
         <span class="chip" data-kind="file" role="button" tabindex="0"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-check" xlink:href="#i-check"></use></svg>文件</span>
@@ -216,9 +253,11 @@
   </section>
 
   <!-- 待办时间表 -->
+  <section class="screen" id="s-workshop" hidden><div class="pad" id="forge">正在打开文件工坊…</div></section>
   <section class="screen" id="s-todos" hidden>
+    <div class="nav"><button class="nav-back" data-back aria-label="返回"><svg class="ic"><use href="#i-left"></use></svg></button><span class="nav-title">计划</span></div>
     <div class="pad">
-      <div class="hero"><div class="brand">待办</div><div class="brand-sub" id="todo-sub">按时间排好，到点提醒你</div></div>
+      <div class="hero"><div class="brand">计划</div><div class="brand-sub" id="todo-sub">按时间排好，到点提醒你</div></div>
       <div id="todo-sum"></div>
       <div class="chips" id="todo-filter">
         <span class="chip on" data-filter="all" role="button" tabindex="0"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-check" xlink:href="#i-check"></use></svg>全部</span>
@@ -235,13 +274,12 @@
   <section class="screen sub" id="s-remind" hidden>
     <div class="nav"><span class="nav-back" data-back role="button" tabindex="0" aria-label="返回"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-left" xlink:href="#i-left"></use></svg></span><span class="nav-title">闹钟</span></div>
     <div class="pad">
-      <div class="card card-pad">
-        <div class="me-row" id="rm-perm" role="button" tabindex="0"><span class="me-label">系统通知</span><span class="me-value" id="rm-perm-val">检查中…</span></div>
-        <div class="me-row"><span class="me-label">重要事项提醒</span><span class="me-value">到期当天 09:30</span></div>
+      <div class="alarm-controls">
+        <h2>我的闹钟</h2>
+      <div class="btn btn-primary" id="alarm-add" role="button" tabindex="0"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-add" xlink:href="#i-add"></use></svg> 添加闹钟</div>
+
       </div>
-
       <div id="alarm-list" class="alarm-list"></div>
-
       <div id="alarm-form" hidden>
         <div class="card card-pad">
           <div class="af-row">
@@ -263,7 +301,16 @@
         <div class="inst-copy-row" id="af-cancel" role="button" tabindex="0">取消</div>
       </div>
 
-      <div class="btn btn-ghost" id="alarm-add" role="button" tabindex="0"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-add" xlink:href="#i-add"></use></svg> 添加闹钟</div>
+      <div class="card card-pad clock-card">
+        <button class="btn btn-ghost clock-import" type="button"><svg class="ic" aria-hidden="true"><use href="#i-clock"></use></svg>一键导入手机闹钟</button>
+        <div class="hint clock-status" role="status"></div>
+      </div>
+
+
+      <div class="card card-pad">
+        <div class="me-row" id="rm-perm" role="button" tabindex="0"><span class="me-label">系统通知</span><span class="me-value" id="rm-perm-val">检查中…</span></div>
+        <div class="me-row"><span class="me-label">重要事项提醒</span><span class="me-value">到期当天 09:30</span></div>
+      </div>
 
       <div class="sec-head" style="margin-top:24px"><span class="sec-title">自检</span></div>
       <div class="card card-pad">
@@ -290,7 +337,7 @@
         <div class="me-row" id="rm-ics" role="button" tabindex="0"><span class="me-label">写进手机日历</span><span class="me-value on">点这里导出</span></div>
       </div>
       <div class="hint" style="margin-top:10px">
-        闹钟装在手机系统里，响不响跟鬼邮局开没开着没关系。安卓上会像系统闹钟一样，在状态栏留一个闹钟图标。
+        闹钟装在手机系统里，响不响跟GhostHub开没开着没关系。安卓上会像系统闹钟一样，在状态栏留一个闹钟图标。
       </div>
       <div class="hint" style="margin-top:12px">
         网页版没有系统闹钟权限，只能用「到点弹通知 + 首页卡片」，而且得开着页面。要真闹钟，用安卓 APP 版。
@@ -303,8 +350,8 @@
     <div class="nav"><span class="nav-back" data-back role="button" tabindex="0" aria-label="返回"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-left" xlink:href="#i-left"></use></svg></span><span class="nav-title">装到手机</span></div>
     <div class="pad">
       <div class="inst-hero">
-        <img class="inst-icon" src="/assets/icon-96.png?sharecode=GT7GTQCHUK" alt="" width="74" height="74" />
-        <div class="inst-name">鬼邮局</div>
+        <img class="inst-icon" src="assets/icon-96.png?sharecode=GT7GTQCHUK" alt="" width="74" height="74" />
+        <div class="inst-name">GhostHub</div>
         <div class="inst-sub" id="inst-sub">装到桌面，就是个 APP</div>
       </div>
       <div id="inst-body"></div>
@@ -317,7 +364,7 @@
     <div class="pad">
       <div class="upd-hero">
         <div class="upd-icon"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-download" xlink:href="#i-download"></use></svg></div>
-        <div class="upd-name">鬼邮局 <span id="upd-ver">—</span></div>
+        <div class="upd-name">GhostHub <span id="upd-ver">—</span></div>
         <div class="upd-meta" id="upd-meta">—</div>
       </div>
 
@@ -379,22 +426,24 @@
 </div>
 
 <!-- 底部 tab -->
-<nav class="tabbar" id="tabbar">
-  <div class="tab on" aria-current="page" data-tab="home" role="button" tabindex="0"><span class="tab-icon"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-home" xlink:href="#i-home"></use></svg></span><span>首页</span></div>
-  <div class="tab" data-tab="todos" role="button" tabindex="0"><span class="tab-icon"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-checklist" xlink:href="#i-checklist"></use></svg></span><span>待办</span></div>
-  <div class="tab" data-tab="reports" role="button" tabindex="0"><span class="tab-icon"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-description" xlink:href="#i-description"></use></svg></span><span>报告</span></div>
-  <div class="tab" data-tab="me" role="button" tabindex="0"><span class="tab-icon"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-person" xlink:href="#i-person"></use></svg></span><span>我的</span></div>
+<nav class="tabbar" id="tabbar" aria-label="主导航">
+  <button class="tab" data-tab="home"><span class="tab-icon"><svg class="ic" aria-hidden="true"><use href="#i-home"></use></svg></span><span>工作台</span></button>
+  <button class="tab" data-tab="apps"><span class="tab-icon"><svg class="ic" aria-hidden="true"><use href="#i-grid"></use></svg></span><span>应用</span></button>
+  <button class="fab" id="fab" aria-label="新建"><svg class="ic" aria-hidden="true"><use href="#i-add"></use></svg></button>
+  <button class="tab" data-tab="workshop"><span class="tab-icon"><svg class="ic" aria-hidden="true"><use href="#i-description"></use></svg></span><span>文件工坊</span></button>
+  <button class="tab" data-tab="me"><span class="tab-icon"><svg class="ic" aria-hidden="true"><use href="#i-person"></use></svg></span><span>我的</span></button>
 </nav>
 
-<!-- 悬浮按钮 -->
-<div class="fab" id="fab" role="button" tabindex="0" aria-label="添加内容"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-add" xlink:href="#i-add"></use></svg></div>
-
-<!-- 发布面板 -->
 <div class="mask" id="mask" hidden></div>
 <div class="sheet" id="sheet" hidden>
   <div class="sheet-bar"></div>
   <div id="sheet-main">
-    <div class="sheet-title">收到什么？</div>
+    <div class="sheet-title">新建</div>
+    <div class="new-records">
+      <button data-module="compare"><svg class="ic" aria-hidden="true"><use href="#i-spark"></use></svg>AI 对比</button>
+      <button data-module="notes"><svg class="ic" aria-hidden="true"><use href="#i-edit"></use></svg>写笔记</button>
+      <button data-module="expenses"><svg class="ic" aria-hidden="true"><use href="#i-wallet"></use></svg>记支出</button>
+    </div>
     <div class="sheet-item" id="pick-file" role="button" tabindex="0">
       <div class="sheet-ic"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-upload" xlink:href="#i-upload"></use></svg></div>
       <div class="sheet-txt"><div class="sheet-name">文件</div><div class="sheet-desc">Word、Excel、PPT、PDF、文本</div></div>
@@ -488,8 +537,6 @@
   </div>
 </div>
 
-<script src="assets/jszip.min.js"></script>
-<script src="assets/sdk.js"></script>
-<script src="assets/app.js"></script>
+
 </body>
 </html>
