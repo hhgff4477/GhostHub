@@ -1,5 +1,5 @@
 window.FileWorkshop = function (root, load, reader, esc, toast, withCode) {
-  if (root.dataset.ready) return;
+  if (root.dataset.ready) return root.resumeWorkshop();
   root.dataset.ready = '1';
   var files = [], urls = [], mode, append, busy, archive, book, page;
   var tools = {
@@ -54,6 +54,63 @@ window.FileWorkshop = function (root, load, reader, esc, toast, withCode) {
       root.removeAttribute('aria-busy');
     });
   }
+  // Keep file objects in memory only. WebView and browser Back share one history entry.
+  var parents=[], moving=false, readingFile;
+  function armed(){return history.state && history.state.wfTool;}
+  root.resumeWorkshop=function(){
+    if(!mode || armed() || root.closest('[hidden]'))return;
+    try {history.pushState({guijiRoute:{name:'workshop',tab:'workshop'},wfTool:true},'','#guiji-workshop');}
+    catch(e){ /* in-page swipe still works without History API */ }
+  };
+  function enter(next,list){
+    var settings=[];
+    root.querySelectorAll('select,input:not([type=file])').forEach(function(x){
+      settings.push([x.value,x.checked]);
+    });
+    parents.push({mode:mode,files:files.slice(),reading:book?readingFile:null,page:page,selected:selected,settings:settings,y:window.scrollY});
+    show(next,list && list.slice());
+    root.resumeWorkshop();
+  }
+  function previous(){
+    if(busy){toast('正在处理，请稍后返回');return;}
+    if(parents.length===1 && files.length && !confirm('返回文件工坊会清除当前选择，继续吗？'))return;
+    var prev=parents.pop();
+    show(prev.mode,prev.files);
+    if(mode==='image' && prev.selected && files[prev.selected]){
+      selected=prev.selected;
+      draw();
+    }
+    function restore(){
+      root.querySelectorAll('select,input:not([type=file])').forEach(function(x,i){
+        var pair=prev.settings[i];
+        if(pair){x.value=pair[0];x.checked=pair[1];}
+      });
+      if(mode==='image' && files.length)preview();
+      window.scrollTo(0,prev.y);
+    }
+    if(mode==='unzip' && files.length)run(function(){return inspect().then(restore);});
+    else if(mode==='pdf' && prev.reading && files.indexOf(prev.reading)>=0){
+      run(function(){return read(prev.reading,prev.page).then(restore);});
+    }else restore();
+  }
+  root.onWorkshopPop=function(state){
+    if(state && state.wfTool){
+      moving=false;
+      if(!mode)history.replaceState({guijiRoute:state.guijiRoute},'',location.pathname+location.search);
+      return !!mode;
+    }
+    if(!mode || !state || !state.guijiRoute || state.guijiRoute.name!=='workshop')return false;
+    moving=false;
+    previous();
+    if(mode){moving=true;history.forward();}
+    return true;
+  };
+  root.workshopBack=function(){
+    if(!mode || moving)return;
+    if(!armed())return previous();
+    moving=true;
+    history.back();
+  };
   function show(next,list) {
     stopPreview();
     selected=0;
@@ -74,7 +131,7 @@ window.FileWorkshop = function (root, load, reader, esc, toast, withCode) {
       root.innerHTML=html+'</div>';
       return;
     }
-    html=button('home','‹ 文件工坊')+'<h2>'+(t?t[0]:'处理结果')+'</h2>';
+    html=button('home',parents.length>1?'‹ 返回上一级':'‹ 文件工坊')+'<h2>'+(t?t[0]:'处理结果')+'</h2>';
     if(t){
       html+='<input hidden id="wf-input" type="file" accept="'+t[2]+'" '+(/word|unzip|video/.test(mode)?'':'multiple')+'>'+button('pick',files.length?'重新选择':'＋ 选择文件',!files.length);
       if(files.length && !/word|unzip|video|image/.test(mode))html+=button('append','＋ 继续添加');
@@ -314,10 +371,10 @@ window.FileWorkshop = function (root, load, reader, esc, toast, withCode) {
       return p.render({canvasContext:canvas.getContext('2d'),viewport:v}).promise;
     });
   }
-  function read(f){
+  function read(f,n){
     if(book)book.destroy();
     return Promise.all([reader(),f.arrayBuffer()]).then(function(x){return x[0].getDocument({data:x[1]}).promise;})
-      .then(function(doc){book=doc;return display(1);});
+      .then(function(doc){book=doc;readingFile=f;return display(n||1);});
   }
   function inspect(){
     return zip().then(function(Z){return Z.loadAsync(files[0]);}).then(function(z){
@@ -539,8 +596,8 @@ window.FileWorkshop = function (root, load, reader, esc, toast, withCode) {
     if(!btn||busy)return;
     var key=btn.dataset.wf;
     if(key==='retry' && retryAction)return run(retryAction);
-    if(key==='video')return show('video');
-    if(key==='filepack')return show('pack',files);
+    if(key==='video')return enter('video');
+    if(key==='filepack')return enter('pack',files);
     if(key==='collect')key='append';
     if(key==='pick'||key==='append'){
       append=key==='append';
@@ -558,9 +615,9 @@ window.FileWorkshop = function (root, load, reader, esc, toast, withCode) {
       btn.textContent=original?'查看效果':'查看原图';
       return;
     }
-    if(key==='home')return show();
+    if(key==='home')return root.workshopBack();
     if(tools[key]){
-      show(key,files);
+      enter(key,files);
       if(key==="unzip" && files.length)run(inspect);
       return;
     }
@@ -572,7 +629,7 @@ window.FileWorkshop = function (root, load, reader, esc, toast, withCode) {
         el('large').scrollIntoView({block:'center'});
         return;
       }
-      if(key==='go')return process().then(function(result){show('result',result);});
+      if(key==='go')return process().then(function(result){enter('result',result);});
       if(key==='all'){
         var check=!!el('entries').querySelector(':not(:checked)[type=checkbox]');
         el('entries').querySelectorAll('input').forEach(function(box){box.checked=check;});

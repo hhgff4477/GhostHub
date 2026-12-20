@@ -1677,3 +1677,27 @@ body.editing-engine {overflow:hidden}
 #forge #wf-related button {font-size:13px;padding:0 5px;flex:1;background:transparent;color:#1769cf;margin:0}
 #forge #wf-failure {background:#fff2ea;color:#71351c;border:1px solid #df9d80;border-radius:16px;padding:12px;margin:12px 0}
 #forge #wf-failure p {margin:0 0 6px}
+
+/* Compact clipboard banner */
+.clip-bar:not([hidden]) {
+  display:flex;align-items:center;gap:4px;padding:3px 4px 3px 9px;
+  border-radius:16px;background:var(--surface);border:1px solid var(--outline-variant,#e4e8ef);
+}
+.clip-bar .clip-main {min-height:44px;cursor:default}
+.clip-bar .clip-ic {
+  flex:0 0 28px;width:28px;height:28px;margin-right:7px;
+  border-radius:9px;background:var(--primary-container);color:var(--primary-text);
+}
+.clip-bar .clip-ic .ic {width:16px;height:16px}
+.clip-bar .clip-text {font-size:13px;font-weight:600;letter-spacing:-.01em}
+.clip-actions {display:flex;align-items:center;gap:2px;flex:none}
+.clip-actions button,.clip-bar .clip-x {
+  min-width:44px;height:44px;border:0;display:grid;place-items:center;
+  padding:0 7px;background:transparent;font:inherit;font-size:13px;white-space:nowrap;
+  color:var(--primary-text);border-radius:12px;
+}
+.clip-actions #clip-go {background:var(--primary-container);height:44px;padding:0 10px;font-weight:600}
+.clip-actions button:disabled {color:var(--outline)}
+.clip-actions button[hidden] {display:none}
+.clip-bar .clip-x {min-width:36px;color:var(--outline)}
+.clip-bar .clip-x .ic {width:16px;height:16px}

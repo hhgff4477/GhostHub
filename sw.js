@@ -2,7 +2,7 @@
    作用：1) 让页面能被「装到桌面」并弹系统通知；2) 断网时还能打开外壳。
    装的是网页，更新策略必须偏保守——宁可多走网络，也不能让用户看到旧脚本。 */
 
-const CACHE = 'guiji-shell-v8';
+const CACHE = 'guiji-shell-v10';
 const SHARE_CODE = new URL(self.location.href).searchParams.get('sharecode');
 const HOME = new URL('./', self.location.href);
 if (SHARE_CODE) HOME.searchParams.set('sharecode', SHARE_CODE);
@@ -119,8 +119,17 @@ self.addEventListener('fetch', (event) => {
     const saved = caches.open(CACHE).then(cache => cache.match('./index.html')).catch(() => null);
     const quick = req.cache !== 'reload' && req.cache !== 'no-cache' &&
       url.searchParams.get('sharecode') === SHARE_CODE;
-    if (quick) event.waitUntil(saved.then(hit => hit && cacheShell(hit.clone())).catch(() => {}));
+    // iOS 桌面启动可能长期复用旧页面。先等配套资源就绪，弱网时仍能离线启动。
+    const appleMobile = /iPhone|iPad|iPod/i.test(req.headers.get('User-Agent') || self.navigator.userAgent);
+    const refresh = saved.then(hit => hit && (quick || appleMobile) && cacheShell(hit.clone())).catch(() => {});
+    event.waitUntil(refresh);
     event.respondWith(saved.then(hit => {
+      if (appleMobile && hit) {
+        const latest = refresh.then(() => caches.open(CACHE))
+          .then(cache => cache.match('./index.html'))
+          .then(page => page || hit).catch(() => hit);
+        return Promise.race([latest, new Promise(resolve => setTimeout(() => resolve(hit), 1800))]);
+      }
       if (quick && hit) return hit;
       const controller = new AbortController();
       const timer = hit && setTimeout(() => controller.abort(), 5000);

@@ -243,7 +243,10 @@
         db.feedback = Array.isArray(data.feedback) ? data.feedback : [];
         // 老数据没有 settings，补上默认值
         var s = data.settings || {};
+        db.searchLog = s.historyEnabled === true && Array.isArray(data.searchLog) ? data.searchLog.filter(function (q) { return typeof q === 'string' && q.length <= 500; }).slice(0,20) : [];
         db.settings = {
+          historyEnabled: s.historyEnabled === true,
+          pulse: s.pulse !== false,
           remindEnabled: s.remindEnabled !== false,
           remindAt: /^\d{2}:\d{2}$/.test(s.remindAt || '') ? s.remindAt : DEFAULT_SETTINGS.remindAt,
           lastRemindedOn: s.lastRemindedOn || '',
@@ -1551,7 +1554,16 @@
     if (!bar) return;
     var host = '';
     try { host = new URL(url).hostname.replace(/^www\./, ''); } catch (e) { host = url.slice(0, 24); }
-    $('#clip-text').innerHTML = '剪贴板里有 <b>' + esc(host) + '</b> 的链接，点这里读';
+    $('#clip-text').textContent = host;
+    $('#clip-text').title = '剪贴板链接 · ' + host;
+    var bookmark = $('#clip-bookmark');
+    bookmark.hidden = !safeShortcutUrl(url);
+    var favoriteUrl = safeShortcutUrl(url);
+    var saved = favoriteUrl && spaceRows().some(function (item) { return !item.locked && item.url === favoriteUrl; });
+    bookmark.disabled = saved;
+    bookmark.textContent = saved ? '已收藏' : '收藏';
+    bookmark.setAttribute('aria-label', saved ? '已存到收藏' : '存到收藏，只保存链接');
+    $('#clip-status').textContent = '';
     bar.setAttribute('data-url', url);
     bar.hidden = false;
     ui.clipUrl = url;
@@ -3854,6 +3866,35 @@
       '<span class="lookup-label">' + esc(name) + '</span></button>';
   }
 
+  window.ghostPulse = function (pattern) {
+    if (db.settings.pulse !== false && navigator.vibrate) {
+      try { navigator.vibrate(pattern); } catch (ignore) {}
+    }
+  };
+  function paintOptions() {
+    ['pulse','history'].forEach(function (id) {
+      var on = id === 'pulse' ? db.settings.pulse !== false : !!db.settings.historyEnabled;
+      var button = $('#' + id + '-toggle');
+      button.setAttribute('aria-checked',String(on));
+      var value = button.querySelector('.me-value');
+      value.classList.toggle('on',on);
+      value.textContent = on ? '已开启' : '已关闭';
+    });
+  }
+  function historyView() {
+    if (!db.settings.historyEnabled) return '';
+    var list = db.searchLog || [];
+    return '<details id="recent-search"><summary>搜索历史 · '+list.length+'</summary>' +
+      list.map(function (term,i) {
+        return '<div><button type="button" data-fill="'+i+'">'+esc(term)+'</button><button type="button" aria-label="删除记录" data-drop="'+i+'">×</button></div>';
+      }).join('') + (list.length ? '<button type="button" class="link-button">清空历史</button>' : '') + '</details>';
+  }
+  function rememberSearch(term) {
+    if (!db.settings.historyEnabled || /GH[12]-[a-f0-9]{32}-/i.test(term)) return;
+    db.searchLog = [term].concat((db.searchLog || []).filter(function (q) { return q !== term; })).slice(0,20);
+    save();
+    if ($('#recent-search')) $('#recent-search').outerHTML = historyView();
+  }
   function lookupTool() {
     function buttons(targets, kind, privateGrid) {
       var keys = kind === 'images' ? ['google','baidu','yandex','edge'] :
@@ -3880,7 +3921,7 @@
       '" data-columns="' + appearance.columns + '"' + (appearance.compact ? ' class="lookup-compact"' : '') + '><div class="lookup-bar">' + icon('search') +
       '<input type="search" aria-label="搜索关键词" id="lookup-query" required maxlength="500" placeholder="输入关键词">' +
       '<label class="add-photo">' + icon('image') + '添加图片<input form="photo-upload" type="file" id="lookup-photo" accept="image/jpeg,image/png,image/webp"></label></div>' +
-      '<button type="submit" hidden data-target="0" data-kind="text">百度搜索</button>' +
+      historyView() + '<button type="submit" hidden data-target="0" data-kind="text">百度搜索</button>' +
       '<section><div class="lookup-heading"><h2>我的搜索</h2><button type="button" class="link-button" id="copy-search-query">复制关键词</button><button type="button" class="link-button" id="configure-search-entries">排序与配置</button></div>' +
       buttons(db.engines.filter(function (row) { return !row.privateEntry; }), 'custom') +
       '<div class="lookup-private"><button type="button" class="link-button" id="toggle-search-private" aria-expanded="' + privateSearchOpen + '">Private ' + (privateSearchOpen ? '▾' : '▸') + '</button>' +
@@ -3940,9 +3981,11 @@
       var chosen = submitter && submitter.getAttribute('data-target');
       if (submitter && submitter.dataset.kind === 'custom') {
         var entry = db.engines[Number(chosen)];
+        if (entry && !entry.privateEntry) rememberSearch(query);
         if (entry && (!entry.privateEntry || privateSearchOpen)) return launchEngine(entry, query);
         return;
       }
+      rememberSearch(query);
       var targets = submitter && submitter.getAttribute('data-kind') === 'images' ? imageSearchTargets : searchTargets;
       var target = targets[Number(chosen)] || targets[0];
       if (target.nativeId && !db.webOnly && inNativeApp() && typeof window.GuijiApp.openSearch === 'function') {
@@ -5524,13 +5567,15 @@
         return;
       }
       var id = button.getAttribute('data-module');
-      if (button.closest('.new-records')) $('#sheet-cancel').click();
+      var viaMenu = !!button.closest('.new-records');
+      if (viaMenu) $('#sheet-cancel').click();
       if (id === 'apps') { switchTab('apps'); return; }
       if (id === 'reports') { renderReports(); showScreen('reports', { sub: true }); return; }
       var entry = findModule(id);
       if (!entry) return;
       if (entry.pick) {
         $('#fab').click();
+        $('#sheet').dataset.fromMenu = viaMenu ? 'yes' : 'no';
         $('#pick-' + id).click();
       } else openTool(id);
     });
@@ -5643,6 +5688,7 @@
         var note = db.notes.filter(function (row) { return row.id === button.getAttribute('data-convert'); })[0];
         if (!note) return;
         $('#fab').click();
+        $('#sheet').dataset.fromMenu = 'no';
         $('#pick-todo').click();
         $('#todo-title').value = note.text.slice(0, 60);
       }
@@ -5986,6 +6032,7 @@
       au.className = 'me-value ' + (on ? 'on' : 'off');
     }
 
+    paintOptions();
     var sw = $('#swipe-val');
     if (sw) {
       sw.textContent = db.settings.swipeBack ? '已开启' : '已关闭';
@@ -6902,6 +6949,8 @@
     routeHistory = true;
     window.addEventListener('popstate', function (event) {
       if (document.body.classList.contains('editing-engine')) return closeEnginePage();
+      var forge = $('#forge');
+      if (ui.screen === 'workshop' && forge && forge.onWorkshopPop && forge.onWorkshopPop(event.state)) return;
       restoreRoute(event.state && event.state.guijiRoute);
     });
     var current = history.state && history.state.guijiRoute;
@@ -7157,9 +7206,38 @@
       || !!(chips && chips.scrollWidth > chips.clientWidth);
   }
 
+  function activeLayer() {
+    return $('dialog[open]') || $('#sheet:not([hidden])') ||
+      $('#engine-page:not([hidden])') ||
+      $('#s-remind:not([hidden]) #alarm-form:not([hidden])') ||
+      $('#s-workshop:not([hidden]) #forge [data-wf=home]') ||
+      $('#s-tool:not([hidden]) #engine-editor[open], #s-tool:not([hidden]) #lookup-appearance[open]');
+  }
+  function dismissLayer(layer) {
+    if (activeLayer() !== layer) return;
+    if (layer.id === 'letters') return $('#lt-close').click();
+    if (layer.id === 'sp-dialog') return spClose();
+    if (layer.id === 'sheet') {
+      if ($('#sheet-main').hidden && layer.dataset.fromMenu === 'yes') return $('#fab').click();
+      return $('#sheet-cancel').click();
+    }
+    if (layer.id === 'engine-page') return leaveEnginePage();
+    if (layer.id === 'alarm-form') return closeAlarmForm();
+    if (layer.tagName === 'DETAILS') { layer.open = false; return; }
+    if (layer.dataset.wf === 'home') {
+      $('#forge').workshopBack();
+    }
+  }
   function gestureStart(x, y, node, pointerType) {
     gesture = null;
     if (animating) return;
+    var layer = activeLayer();
+    if (layer) {
+      if (db.settings.swipeBack && node && node.closest && (!node.closest('input,textarea,select,video,canvas,.chips,.sp-filters') || node.closest('#wf-view canvas'))) {
+        gesture = {mode:'layer',layer:layer,x0:x,y0:y,dx:0};
+      }
+      return;
+    }
     if (noSwipeTarget(node)) return;
 
     /* 待办行的左滑：先于板块切换判定。命中就直接接管，板块手势不参与，
@@ -7253,6 +7331,12 @@
 
     var dx = x - g.x0;
     var dy = y - g.y0;
+    if (g.mode === 'layer') {
+      if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) g.dead = true;
+      g.dx = dx;
+      g.lock = dx > 15 && dx > Math.abs(dy)*1.6;
+      return;
+    }
     var now = Date.now();
 
     /* 瞬时速度做平滑，松手时用来判定惯性 */
@@ -7340,6 +7424,10 @@
     var g = gesture;
     gesture = null;
     if (!g) return;
+    if (g.mode === 'layer') {
+      if (!g.dead && g.lock && g.dx >= Math.max(60,Math.min(110,innerWidth*.18))) dismissLayer(g.layer);
+      return;
+    }
 
     /* 只是点了一下，或者竖着划：什么都不用做。
        注意这里【不能】吞点击——普通点按要让勾选圈、加日历、整行完成都正常工作。
@@ -7574,6 +7662,9 @@
     }
 
     if (window.PointerEvent) {
+      document.addEventListener('touchmove',function (e) {
+        if (gesture && gesture.mode === 'layer' && gesture.lock && e.cancelable) e.preventDefault();
+      }, {passive:false});
       document.addEventListener('pointerdown', function (e) {
         if (e.pointerType === 'mouse' && e.button !== 0) return;
         showPressWave(e.clientX, e.clientY, e.target);
@@ -7590,7 +7681,7 @@
       }, { passive: false });
 
       document.addEventListener('pointerup', function () { pressCancel(); gestureEnd(); });
-      document.addEventListener('pointercancel', function () { pressCancel(); gestureEnd(); });
+      document.addEventListener('pointercancel', function () { if (gesture && gesture.mode === 'layer') gesture = null; pressCancel(); gestureEnd(); });
       document.addEventListener('pointerleave', function () {
         if (gesture && !gesture.lock) gesture = null;
       });
@@ -7613,7 +7704,7 @@
       }, { passive: false });
 
       document.addEventListener('touchend', function () { pressCancel(); gestureEnd(); }, { passive: true });
-      document.addEventListener('touchcancel', function () { pressCancel(); gestureEnd(); }, { passive: true });
+      document.addEventListener('touchcancel', function () { if (gesture && gesture.mode === 'layer') gesture = null; pressCancel(); gestureEnd(); }, { passive: true });
     }
 
     /* 桌面键盘：← → 切板块 */
@@ -7963,6 +8054,7 @@
     $('#fab').addEventListener('click', function () {
       $('#mask').hidden = false;
       $('#sheet').hidden = false;
+      $('#sheet').dataset.fromMenu = 'yes';
       $('#sheet-main').hidden = false;
       $('#sheet-text').hidden = true;
       $('#sheet-link').hidden = true;
@@ -8092,10 +8184,30 @@
       hideClipBar();
       handleLink(url);
     });
+    $('#clip-bookmark').addEventListener('click', function () {
+      var url = safeShortcutUrl(ui.clipUrl);
+      if (!url) return;
+      var rows = spaceRows();
+      var exists = rows.some(function (item) { return !item.locked && item.url === url; });
+      if (!exists) {
+        var now = Date.now();
+        var item = {id:uid(),created:now,time:now,title:new URL(url).hostname,url:url,
+          kind:spaceGuess(url),cover:'',tags:'',progress:'',note:'',pin:false,later:false,file:''};
+        if (!spaceWrite([item].concat(rows))) {
+          $('#clip-status').textContent = '收藏保存失败，可再试一次';
+          return;
+        }
+      }
+      this.textContent = '已收藏';
+      this.setAttribute('aria-label', '已存到收藏');
+      this.disabled = true;
+      $('#clip-status').textContent = '已存到我的收藏';
+    });
     function restoreSheetInput(mode, value) {
       var input = $('#' + mode + '-input');
       input.value = value;
       $('#sheet-main').hidden = true;
+      $('#sheet').dataset.fromMenu = 'no';
       $('#sheet-' + mode).hidden = false;
       $('#sheet').hidden = false;
       $('#mask').hidden = false;
@@ -8154,6 +8266,33 @@
     });
 
     // 边缘滑动返回开关
+    $('#pulse-toggle').onclick = function () {
+      db.settings.pulse = db.settings.pulse === false;
+      save();
+      paintOptions();
+      window.ghostPulse(24);
+    };
+    $('#history-toggle').onclick = function () {
+      if (db.settings.historyEnabled && (db.searchLog || []).length && !confirm('关闭并清除本机搜索历史？')) return;
+      db.settings.historyEnabled = !db.settings.historyEnabled;
+      db.searchLog = [];
+      save();
+      paintOptions();
+    };
+    document.addEventListener('click',function (e) {
+      var button = e.target.closest('#recent-search button');
+      if (!button) return;
+      if (button.hasAttribute('data-fill')) {
+        $('#lookup-query').value = db.searchLog[Number(button.dataset.fill)];
+        $('#lookup-query').focus();
+        return;
+      }
+      if (button.hasAttribute('data-drop')) db.searchLog.splice(Number(button.dataset.drop),1);
+      else if (confirm('清除本机全部搜索记录？')) db.searchLog = [];
+      else return;
+      save();
+      $('#recent-search').outerHTML = historyView();
+    });
     $('#swipe-row').addEventListener('click', function () {
       db.settings.swipeBack = !db.settings.swipeBack;
       save();
@@ -8404,8 +8543,18 @@
     bindWorkspace();
     var wentElsewhere = installRouteHistory() || handleEntryParams();
     if (!wentElsewhere) showScreen('home');
-    selfTest();
-    flushFeedback();   // 上次没发出去的留言，开机补发
+    document.documentElement.classList.remove('starting');
+    // 首页交互就绪后再处理后台工作，让浏览器先绘制工作台。
+    function afterHomePaint() {
+      selfTest();
+      flushFeedback();
+      registerSW();
+    }
+    if (window.requestAnimationFrame && !document.hidden) {
+      window.requestAnimationFrame(function () { setTimeout(afterHomePaint, 0); });
+    } else {
+      setTimeout(afterHomePaint, 0);
+    }
 
     // 回到页面时看一眼剪贴板：从微信复制了链接切回来，这里会冒出来
     if (!wentElsewhere) {
@@ -8442,7 +8591,6 @@
     // 早晨提醒：进来先算一次（补发），之后每分钟看一次有没有到点
     checkMorning(false);
     setInterval(function () { checkMorning(false); }, 60 * 1000);
-    registerSW();
     fixManifestLink();
     renderInstallBar();
     bindGestures();
@@ -8472,6 +8620,7 @@
     });
 
     // 暴露少量调试接口，方便在控制台看状态
+    if (window.initLetters) window.initLetters(withSharecode, readClipboardText, copyText);
     window.__guiji = {
       db: db, ui: ui, askAI: askAI, generateReport: generateReport,
       checkMorning: checkMorning, renderTodos: renderTodos, renderRemind: renderRemind,

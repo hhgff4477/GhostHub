@@ -1,0 +1,59 @@
+#letter-open:not([hidden]){display:flex;align-items:center;gap:12px;width:100%;padding:14px 16px;margin:12px 0;border-radius:18px;background:var(--primary-container,#e5efff);color:var(--on-primary-container,#143e78);font-weight:600;font-size:16px}
+#letter-open small{margin-left:auto;font-weight:400}
+#letters{width:min(440px,94vw);max-height:90dvh;margin:auto;border:0;border-radius:26px;padding:20px;background:var(--surface,#fff);color:var(--on-surface,#202124);box-shadow:0 12px 50px #10274b26;overscroll-behavior:contain}
+#letters::backdrop{background:#101d3566}
+#letters header,#letters nav{display:flex;align-items:center;justify-content:space-between}
+#letters header{font-size:21px}
+#letters nav{background:var(--surface-container,#eff3f9);border-radius:24px;padding:4px;margin:12px 0 20px}
+#letters button{min-height:44px;padding:0 14px;border:0;border-radius:24px;font-size:15px;background:transparent;color:inherit}
+#letters nav button{flex:1}
+#letters button[aria-pressed=true],#letters .primary{background:var(--primary,#1967d2);color:var(--on-primary,#fff)}
+#letters .primary{width:100%;margin-top:12px}
+#letters button:disabled{opacity:.6}
+#letters textarea,#letters pre{display:block;width:100%;margin:8px 0;padding:14px;border:1px solid var(--outline-variant,#ced7e4);border-radius:16px;background:transparent;color:inherit;resize:vertical;font:16px/1.55 system-ui;white-space:pre-wrap;overflow-wrap:anywhere}
+#letters pre{max-height:34vh;overflow:auto;user-select:text}
+#letters small,#letters footer,#letters [role=status]{display:block;font-size:13px;line-height:1.6;color:var(--on-surface-variant,#505969)}
+#letters footer,#letters [role=status]:not(:empty){margin-top:14px}
+#letters [hidden]{display:none!important}
+#letters .lt-actions{display:flex;justify-content:space-between;margin-top:6px;flex-wrap:wrap}
+#letters .lt-actions button{padding:0 6px;font-size:14px;color:var(--primary,#1967d2)}
+#letters #lt-code{resize:none;background:var(--surface-container,#f5f7fa)}
+#letters #lt-sent-expiry{margin:2px 0 8px}
+#letters #lt-expiry:empty{display:none}
+#letters footer{margin-top:10px}
+#letters #lt-dy-copy{padding:0 6px;color:var(--primary,#1967d2)}
+
+#letters nav { position:relative; isolation:isolate; background:#eaf0fa; }
+#letters nav::before {
+  content:""; position:absolute; inset:4px auto 4px 4px; width:calc(50% - 4px);
+  background:linear-gradient(130deg,#163976,#185bc9); border-radius:24px;
+  box-shadow:0 3px 9px #143a8229; transition:transform .78s cubic-bezier(.22,.8,.22,1);
+}
+#letters.reading nav::before { transform:translateX(100%); }
+#letters nav button { position:relative; transition:color .35s; }
+#letters[open] nav button[aria-pressed=true] { background:transparent; box-shadow:none; color:white; }
+#letters .signal {
+  margin:-10px 0 12px; text-align:center; white-space:nowrap; overflow:hidden;
+  font:bold 13px/20px monospace; letter-spacing:3px; color:#42659c;
+  background:linear-gradient(105deg,#7091bd 25%,#1051bf 42%,#d99216 50%,#1051bf 58%,#7091bd 75%);
+  background-size:350% 100%; background-clip:text; -webkit-background-clip:text; color:transparent;
+}
+#letters .once { display:flex; gap:9px; align-items:center; min-height:44px; font-size:15px; }
+#lt-once { width:19px; height:19px; margin:0; }
+#letters #lt-warning { background:#fff4db; color:#714312; border-radius:14px; padding:10px; }
+#letters, #sheet, #sp-dialog, #forge { touch-action:pan-y pinch-zoom; }
+#recent-search { margin-top:10px; color:var(--on-surface-variant); font-size:14px; }
+#recent-search summary { padding:10px 0; cursor:pointer; }
+#recent-search div { display:flex; border-bottom:1px solid var(--outline-variant); }
+#recent-search button { min-height:44px; min-width:44px; }
+#recent-search [data-fill] { flex:1; text-align:left; overflow-wrap:anywhere; }
+@media (prefers-reduced-motion:no-preference) {
+  #letters #lt-compose, #letters #lt-sent { animation:decode-left .85s both; }
+  #letters #lt-inbox { animation:decode-right .85s both; }
+  #letters.reading .signal { animation:telegraph 1.35s ease-in-out both; }
+  #letters:not(.reading) .signal { animation:telegraph-return 1.35s ease-in-out both; }
+}
+@keyframes decode-left { from { opacity:.25; transform:translateX(-16px); } to {opacity:1;transform:none} }
+@keyframes decode-right { from { opacity:.25; transform:translateX(16px); } to {opacity:1;transform:none} }
+@keyframes telegraph { from {background-position:100% 0} 20%,45%,75% {opacity:.35} 35%,60%,100% {opacity:1} to {background-position:0 0} }
+@keyframes telegraph-return { from {background-position:0 0} 20%,45%,75% {opacity:.35} 35%,60%,100% {opacity:1} to {background-position:100% 0} }

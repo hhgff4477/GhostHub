@@ -9,11 +9,23 @@
 <meta name="theme-color" content="#F8F9FA" />
 <meta name="format-detection" content="telephone=no" />
 <title>GhostHub</title>
+<link rel="preload" as="script" href="assets/app.js" fetchpriority="high" />
 <link rel="manifest" href="/api/manifest?sharecode=GT7GTQCHUK" />
 <link rel="apple-touch-icon" href="/assets/icon-180.png?sharecode=GT7GTQCHUK" />
 <link rel="icon" type="image/png" sizes="96x96" href="/assets/icon-96.png?sharecode=GT7GTQCHUK" />
 <link rel="stylesheet" href="assets/style.css" />
-<script defer src="assets/app.js"></script>
+<link rel="stylesheet" href="assets/letters.css" />
+<link rel="stylesheet" href="assets/material.css" />
+<script defer src="assets/letters.js"></script>
+<script defer fetchpriority="high" src="assets/app.js"></script>
+<style>
+  .starting #portal-grid ~ *, .starting #today-label {visibility:hidden}
+  .starting #portal-grid {pointer-events:none}
+  .starting #portal-grid::before {
+    content:"";grid-column:1/-1;height:156px;
+    background:radial-gradient(circle at 50% 32px,#dfe7f2 21px,transparent 22px) 0 0/25% 78px;
+  }
+</style>
 </head>
 <body>
 <div id="startup-retry" hidden role="status" style="position:fixed;inset:auto 16px 15%;z-index:99999;padding:16px;background:#fff;color:#202124;border-radius:16px;box-shadow:0 2px 20px #0003">
@@ -22,11 +34,14 @@
 </div>
 <script>
 (function () {
+  document.documentElement.classList.add('starting');
   var panel = document.getElementById('startup-retry');
   var timer = setTimeout(function () {
+    document.documentElement.classList.remove('starting');
     if (!window.__guiji) panel.hidden = false;
   }, 12000);
   window.addEventListener('load', function () {
+    document.documentElement.classList.remove('starting');
     clearTimeout(timer);
     panel.hidden = !!window.__guiji;
   });
@@ -125,11 +140,16 @@
 
       <!-- 剪贴板里有链接时冒出来，一点就读 -->
       <div class="clip-bar" id="clip-bar" hidden>
-        <div class="clip-main" id="clip-go" role="button" tabindex="0">
+        <div class="clip-main">
           <span class="clip-ic"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-link" xlink:href="#i-link"></use></svg></span>
           <span class="clip-text" id="clip-text">剪贴板里有个链接</span>
         </div>
-        <span class="clip-x" data-act="clip-dismiss" role="button" tabindex="0" aria-label="关闭剪贴板提示"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-close" xlink:href="#i-close"></use></svg></span>
+        <div class="clip-actions">
+          <button type="button" id="clip-go" aria-label="打开分析，读取网页内容">分析</button>
+          <button type="button" id="clip-bookmark" aria-label="存到收藏，只保存链接">收藏</button>
+        </div>
+        <span id="clip-status" class="sp-sr" role="status"></span>
+        <button type="button" class="clip-x" data-act="clip-dismiss" aria-label="关闭剪贴板提示"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-close" xlink:href="#i-close"></use></svg></button>
       </div>
 
       <div class="notice" id="cloud-notice" hidden></div>
@@ -141,6 +161,7 @@
       <div id="portal-grid" class="portal-grid" aria-label="我的应用"></div>
       <button id="portal-more" hidden class="link-button" aria-controls="portal-grid" aria-expanded="false"></button>
       <section id="space-home" aria-label="我的收藏"></section>
+      <button id="letter-open" hidden><svg class="ic" aria-hidden="true"><use href="#i-mail"></use></svg>密信 <small>写信 · 取信</small><svg class="ic" aria-hidden="true"><use href="#i-right"></use></svg></button>
       <section class="capture">
         <button class="capture-main" data-module="text"><svg class="ic" aria-hidden="true"><use href="#i-spark"></use></svg><span>总结文字，提取待办</span><svg class="ic" aria-hidden="true"><use href="#i-right"></use></svg></button>
         <div class="capture-actions" id="capture-actions"></div>
@@ -210,6 +231,8 @@
         <div class="me-row" data-go="remind" role="button" tabindex="0"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-bell" xlink:href="#i-bell"></use></svg><span class="me-label">闹钟</span><span class="me-value" id="me-remind">07:30</span><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-right" xlink:href="#i-right"></use></svg></div>
         <button class="me-row engine-row clock-import" type="button"><svg class="ic" aria-hidden="true"><use href="#i-clock"></use></svg><span class="me-label">导入手机闹钟</span><span class="me-value on clock-count">一键导入</span></button>
         <div class="hint clock-status" role="status"></div>
+        <button class="me-row engine-row me-switch" id="pulse-toggle" role="switch"><svg class="ic"><use href="#i-bell"></use></svg><span class="me-label">触感反馈</span><span class="me-value"></span></button>
+        <button class="me-row engine-row me-switch" id="history-toggle" role="switch"><svg class="ic"><use href="#i-clock"></use></svg><span class="me-label">搜索历史</span><span class="me-value"></span></button>
         <div class="me-row me-switch" id="swipe-row" role="button" tabindex="0"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-left" xlink:href="#i-left"></use></svg><span class="me-label">应用内右滑返回</span><span class="me-value on" id="swipe-val">已开启</span></div>
         <div class="me-row me-switch" id="swipe-tabs-row" role="button" tabindex="0"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-right" xlink:href="#i-right"></use></svg><span class="me-label">左右滑动切换板块</span><span class="me-value on" id="swipe-tabs-val">已开启</span></div>
         <div class="me-row" data-go="feedback" role="button" tabindex="0"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-mail" xlink:href="#i-mail"></use></svg><span class="me-label">给开发者留言</span><span class="me-value" id="me-feedback">写一句</span><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-right" xlink:href="#i-right"></use></svg></div>

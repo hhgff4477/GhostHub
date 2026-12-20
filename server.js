@@ -589,6 +589,18 @@ function renderHome(file, version, modified) {
 }
 
 
+const startupVersions = new Map()
+async function assetVersionFor(name, stat) {
+  const stamp = fileVersion(stat)
+  if (!/^assets\/(app\.js|style\.css|letters\.(js|css))$/.test(name)) return stamp
+  const cached = startupVersions.get(name)
+  if (cached && cached.stamp === stamp) return cached.hash
+  const data = await fs.promises.readFile(path.join(ROOT, name))
+  const hash = require('node:crypto').createHash('sha256').update(data).digest('hex')
+  startupVersions.set(name, {stamp, hash})
+  return hash
+}
+
 async function buildHome(file, version, modified) {
   const template = await fs.promises.readFile(file, 'utf8')
   const assetPattern = /(assets\/[a-zA-Z0-9._-]+\.(?:js|css))(["'])/g
@@ -597,7 +609,7 @@ async function buildHome(file, version, modified) {
     const assetStat = await fs.promises.stat(path.join(ROOT, asset)).catch(() => null)
     if (!assetStat) return [asset, '']
     modified = Math.max(modified, assetStat.mtimeMs)
-    return [asset, fileVersion(assetStat)]
+    return [asset, await assetVersionFor(asset, assetStat)]
   })))
   const representation = [version, ...versions.values()].join('.')
   const body = Buffer.from(template.replace(assetPattern, (ref, asset, quote) => {
@@ -652,12 +664,16 @@ function serveStatic(req, res) {
     const compressible = COMPRESSIBLE.has(ext)
     const gzip = compressible && acceptsGzip(req.headers['accept-encoding'])
     const version = fileVersion(st)
-    const immutable = /^\/assets\/[^/]+\.(js|css)$/.test(pathname) && url.searchParams.get('v') === version
+    let immutable = false
     let modified = st.mtimeMs
     let representation = version
     let body
 
     try {
+      if (/^\/assets\/[^/]+\.(js|css)$/.test(pathname) && url.searchParams.has('v')) {
+        representation = await assetVersionFor(pathname.slice(1), st)
+        immutable = url.searchParams.get('v') === representation
+      }
       if (ext === '.html') {
         const page = await renderHome(file, version, modified)
         body = page.body
@@ -710,12 +726,11 @@ function serveStatic(req, res) {
 /* ---------------- 应用内更新 ---------------- */
 /* 发新版只要改这一段：文件名、版本号、更新说明 */
 const APP_RELEASE = {
-  versionCode: 34,
-  versionName: '4.3',
-  file: 'download/GhostHub-4.3.apk',
+  versionCode: 41,
+  versionName: '4.4.4',
+  file: 'download/GhostHub-4.4.4.apk',
   notes: [
-    '新增文件工坊，支持 Word、PDF、图片与 ZIP 处理以及系统保存和分享',
-    '自动匹配应用内搜索、检测系统搜索入口，支持测试和切换搜索方式',
+    '精简密信发送成功页，支持复制完整取信说明并打开抖音',
     '1.7 至 2.0 可覆盖升级。1.6 及更早版本签名不同，卸载会清除本机数据，请先保留重要内容'
   ],
   minSupported: 0
@@ -877,8 +892,116 @@ const server = http.createServer({headersTimeout:30000, requestTimeout:120000}, 
   })
 })
 
+// 密信：密文写入后追加固定到期时间，读取和迁移均不续期。
+const letters = path.join(FEEDBACK_DIR, 'letters')
+const letterTTL = 72 * 3600000
+const letterRates = new Map()
+async function readLetter(file) {
+  const [box, stamp] = (await fs.promises.readFile(file,'ascii')).split('\n')
+  return {box, expiresAt:Number(stamp) || 0}
+}
+let sweeping = false
+async function sweepLetters() {
+  if (sweeping) return
+  sweeping = true
+  try {
+    for (const name of await fs.promises.readdir(letters)) {
+      if (!/^[a-f0-9]{32}\.(?:box|single|used)$/.test(name)) continue
+      const file = path.join(letters, name)
+      try {
+        const {expiresAt} = await readLetter(file)
+        if (expiresAt ? expiresAt <= Date.now() : (await fs.promises.stat(file)).mtimeMs < Date.now()-60000)
+          await fs.promises.unlink(file)
+      } catch { /* retry next sweep */ }
+    }
+  } catch { /* directory created on first send */ }
+  finally { sweeping = false }
+}
+sweepLetters()
+setInterval(sweepLetters, 60000).unref()
+setInterval(() => letterRates.clear(), 60000).unref()
+
+async function letterRequest(req, res, route) {
+  res.setHeader('Cache-Control','no-store')
+  const fail = status => sendJSON(res,status,{ok:false})
+  const send = route === '/api/letters/send'
+  if (!send && route !== '/api/letters/read') return fail(404)
+  if (req.method !== 'POST') return fail(405)
+  const bucket = route + ':' + req.socket.remoteAddress
+  const count = letterRates.get(bucket) || 0
+  if (count >= (send ? 15 : 60) || (!count && letterRates.size >= 5000)) {
+    req.resume()
+    return fail(429)
+  }
+  letterRates.set(bucket,count+1)
+  if (!/^application\/json(?:;|$)/i.test(req.headers['content-type'] || '')) return fail(415)
+  let raw = ''
+  req.setEncoding('latin1')
+  for await (const chunk of req.iterator({destroyOnReturn:false})) {
+    if (raw.length + chunk.length > 23000) { req.resume(); return fail(413) }
+    raw += chunk
+  }
+  let data
+  try { data = JSON.parse(raw) } catch { return fail(400) }
+  if (!data || typeof data.id !== 'string' || !/^[a-f0-9]{32}$/.test(data.id)) return fail(400)
+  const once = data.once === true
+  const file = path.join(letters, data.id + (once ? '.single' : '.box'))
+  const used = path.join(letters, data.id + '.used')
+  const io = fs.promises
+  try {
+    if (send) {
+      const box = data.box
+      if (typeof box !== 'string' || box.length < 40 || box.length > 21884 ||
+          Buffer.from(box,'base64').toString('base64') !== box ||
+          Buffer.from(box,'base64').length > 16384 + 28) return fail(400)
+      await io.mkdir(letters,{recursive:true,mode:0o700})
+      const expiresAt = Date.now() + letterTTL
+      const temp = file + '.' + require('node:crypto').randomUUID() + '.tmp'
+      try {
+        await io.writeFile(temp,box+'\n'+expiresAt,{flag:'wx',mode:0o600})
+        if (once && fs.existsSync(used)) return fail(410)
+        await io.link(temp,file)
+        if (once && fs.existsSync(used)) {
+          await io.unlink(file).catch(() => {})
+          return fail(410)
+        }
+      } catch (err) {
+        if (err.code !== 'EEXIST') throw err
+        const saved = await readLetter(file)
+        if (saved.box !== box) return fail(409)
+        if (saved.expiresAt <= Date.now()) return fail(404)
+        return sendJSON(res,200,{ok:true,expiresAt:saved.expiresAt})
+      } finally {
+        await io.unlink(temp).catch(() => {})
+      }
+      return sendJSON(res,200,{ok:true,expiresAt})
+    }
+    const {box,expiresAt} = await readLetter(file)
+    if (!expiresAt) return fail(404)
+    if (Date.now() >= expiresAt) {
+      await io.unlink(file).catch(() => {})
+      return fail(404)
+    }
+    if (once) {
+      // Exclusive marker prevents concurrent delivery and revival on send retry.
+      try {
+        await io.writeFile(used,'\n'+expiresAt,{flag:'wx',mode:0o600})
+      } catch (err) {
+        if (err.code === 'EEXIST') return fail(410)
+        throw err
+      }
+      await io.unlink(file)
+      if (Date.now() >= expiresAt) return fail(404)
+    }
+    return sendJSON(res,200,{ok:true,expiresAt,box})
+  } catch (err) {
+    return fail(err.code === 'ENOENT' ? 404 : err.code === 'EEXIST' ? 409 : 503)
+  }
+}
+
 async function dispatch(req,res) {
   const u = req.url || '/'
+  if (u.startsWith('/api/letters/')) return letterRequest(req,res,u.split('?')[0])
 
   if (req.method === 'OPTIONS') {
     res.writeHead(204, {
