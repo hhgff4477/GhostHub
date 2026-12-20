@@ -8,6 +8,10 @@ GhostHub 是一款支持网页和安卓的个人工具应用，核心功能是**
 
 [打开 GhostHub](https://ghost-post.app.workbuddy.host/?sharecode=GT7GTQCHUK) · [下载安卓 APK](download/GhostHub-4.5.0.apk)
 
+## 宣传视频
+
+https://github.com/user-attachments/assets/7e80ac23-3e75-48ee-8966-d6e29aac0df2
+
 ## 跨平台搜索
 
 输入一次关键词，选择平台即可搜索。支持自行添加具有搜索功能的网站，通过包含关键词占位符的搜索结果链接配置入口，集中管理自己的常用搜索平台。
