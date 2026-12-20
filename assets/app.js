@@ -4969,7 +4969,7 @@
           '<p>在地图中确认位置和路线，需要联网。</p>', '打开导航');
       case 'parcel':
         return toolForm(field('快递单号', 'query', 'pattern="[A-Za-z0-9-]{5,50}" placeholder="输入运单号"') +
-          choices('查询平台', 'provider', ['快递100','17TRACK']) + '<p>优先打开所选 App。若 App 打开首页，可以复制单号再粘贴查询。</p>', '查询物流').replace('</form>', '<button type="button" class="link-button" id="parcel-copy">复制单号</button></form>');
+          choices('查询平台', 'provider', ['菜鸟','17TRACK','快递100']) + '<label hidden id="parcel-carrier">快递公司<input name="carrier" maxlength="40" placeholder="例如顺丰"></label>' + '<p>菜鸟和 17TRACK 只需填写运单号。</p>', '查询物流').replace('</form>', '<button type="button" class="link-button" id="parcel-copy">复制单号</button></form>');
       case 'subscriptions':
         return toolForm(title + field('下次到期日', 'date', 'type="date" value="' + todayStr() + '"') +
           field('本期费用（元）', 'amount', 'type="number" min="0" max="99999999" step="0.01" value="0"') +
@@ -5156,6 +5156,13 @@
     return image;
   }
 
+  document.addEventListener('change', function (event) {
+    var provider = event.target;
+    if (provider.name !== 'provider' || !provider.form || provider.form.id !== 'utility-form') return;
+    var carrier = provider.form.querySelector('#parcel-carrier');
+    if (carrier) carrier.hidden = provider.selectedIndex !== 2;
+  });
+
   function submitUtility(form) {
     var f = form.elements, id = activeTool, output = $('#utility-result');
     var q = f.query && encodeURIComponent(f.query.value.trim());
@@ -5163,16 +5170,38 @@
     output.textContent = '';
     if (id === 'maps' || id === 'parcel') {
       if (!q) return toast(id === 'maps' ? '请填写目的地' : '请填写运单号');
-      var native = inNativeApp() && window.GuijiApp;
-      var route = id === 'maps' ? (second ? 'google-maps' : 'amap') : (second ? 'track17' : 'kuaidi100');
-      try {
-        if (native && typeof native.openSearch === 'function' && native.openSearch(route, f.query.value.trim())) return;
-        if (native && id === 'parcel' && typeof native.openPersonalApp === 'function' &&
-            native.openPersonalApp(second ? 'yqtrack.app' : 'com.Kingdee.Express')) return;
-      } catch (e) { /* Use the website when Android cannot launch the app. */ }
-      if (id === 'maps') return openWebsite(second ? 'https://www.google.com/maps/dir/?api=1&destination=' + q :
-        'https://uri.amap.com/search?keyword=' + q + '&callnative=1');
-      return openWebsite(second ? 'https://t.17track.net/zh-cn#nums=' + q : 'https://www.kuaidi100.com/chaxun?nu=' + q);
+      if (id === 'maps') {
+        if (!second && inNativeApp() && !db.webOnly) {
+          try {
+            if (window.GuijiApp.openSearch('amap-search', f.query.value.trim())) return;
+          } catch (error) { /* Fall back to the search URL. */ }
+        }
+        return openWebsite(second ? 'https://www.google.com/maps/search/?api=1&query=' + q :
+          'https://uri.amap.com/search?keyword=' + q + '&callnative=0');
+      }
+      if (!second) {
+        var parcelApp = 'com.cainiao.wireless';
+        var trackingUrl = 'https://global.cainiao.com/newDetail.htm?mailNoList=' + q;
+        if (inNativeApp() && !db.webOnly) {
+          var bridge = window.GuijiApp;
+          var number = f.query.value.trim();
+          try {
+            if (searchLesson(parcelApp, 4) && bridge.assistSearch(parcelApp, number)) return;
+          } catch (error) { /* Try the direct link next. */ }
+          try {
+            if (bridge.customSearch(parcelApp, trackingUrl, number)) return;
+          } catch (error) { /* Use the same tracking URL in the browser. */ }
+        }
+        return openWebsite(trackingUrl);
+      }
+      if (second === 1) return openWebsite('https://t.17track.net/zh-cn#nums=' + q);
+      var carrier = f.carrier.value.trim();
+      if (!carrier) {
+        form.querySelector('#parcel-carrier').hidden = false;
+        f.carrier.focus();
+        return toast('使用快递100时，请填写快递公司');
+      }
+      return openWebsite('https://www.kuaidi100.com/chaxun?com=' + encodeURIComponent(carrier) + '&nu=' + q);
     }
     try {
       if (id === 'qr') return output.appendChild(makeQR(f.body.value.trim()));

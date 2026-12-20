@@ -1,6 +1,6 @@
 {
   "name": "guiji-web",
-  "version": "4.4.4",
+  "version": "4.5.0",
   "private": true,
   "description": "GhostHub：AI 读文件 / 图片 / 视频 / 链接 / PDF，待办时间表和闹钟",
   "main": "server.js",

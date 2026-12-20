@@ -4,9 +4,9 @@
 
 GhostHub 是一款支持网页和安卓的个人工具应用，核心功能是**跨平台搜索**与**跨设备加密信箱**，并集成收藏、文件工坊、待办和内容分析等日常工具。
 
-当前版本 **4.4.4**，安卓 versionCode **41**。
+当前版本 **4.5.0**，安卓 versionCode **42**。
 
-[打开 GhostHub](https://ghost-post.app.workbuddy.host/?sharecode=GT7GTQCHUK) · [下载安卓 APK](download/GhostHub-4.4.4.apk)
+[打开 GhostHub](https://ghost-post.app.workbuddy.host/?sharecode=GT7GTQCHUK) · [下载安卓 APK](download/GhostHub-4.5.0.apk)
 
 ## 跨平台搜索
 
@@ -57,7 +57,7 @@ node server.js
 - index.html、assets/ — 网页界面、交互和本地处理库。
 - server.js — 静态服务、密信接口、版本检查和其他必要接口。
 - sw.js — PWA 缓存和通知。
-- download/GhostHub-4.4.4.apk — 最新安卓安装包。
+- download/GhostHub-4.5.0.apk — 最新安卓安装包。
 - tests/ — 密信相关测试。
 
 安卓安装包为 WebView 应用，原生能力由桥接接口提供。当前仓库未包含完整安卓壳构建工程。

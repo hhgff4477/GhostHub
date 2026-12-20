@@ -726,12 +726,12 @@ function serveStatic(req, res) {
 /* ---------------- 应用内更新 ---------------- */
 /* 发新版只要改这一段：文件名、版本号、更新说明 */
 const APP_RELEASE = {
-  versionCode: 41,
-  versionName: '4.4.4',
-  file: 'download/GhostHub-4.4.4.apk',
+  versionCode: 42,
+  versionName: '4.5.0',
+  file: 'download/GhostHub-4.5.0.apk',
   notes: [
-    '精简密信发送成功页，支持复制完整取信说明并打开抖音',
-    '1.7 至 2.0 可覆盖升级。1.6 及更早版本签名不同，卸载会清除本机数据，请先保留重要内容'
+    '地图导航支持目的地搜索，快递查询新增菜鸟并设为默认平台',
+    '4.4.4 可覆盖升级。1.6 及更早版本签名不同，卸载会清除本机数据，请先保留重要内容'
   ],
   minSupported: 0
 }

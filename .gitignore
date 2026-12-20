@@ -37,3 +37,4 @@ ISSUES.md
 tools/preview.cjs
 tools/release.ps1
 release-backups/
+tools/beta-ui/
